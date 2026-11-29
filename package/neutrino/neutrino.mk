@@ -101,6 +101,16 @@ ifeq ($(BOXTYPE),coolstream)
 
   NEUTRINO_CONF_OPTS += --disable-aitscan
 
+  # ni-libstb-hal holds libcoolstream's headers and get_hwcaps(); the
+  # libstb-hal of tc and tuxbox does not know the coolstream boxes, so for
+  # them nothing changes
+  ifeq ($(BS_PACKAGE_NEUTRINO_FLAVOUR),ni)
+    NEUTRINO_DEPENDENCIES += libstb-hal
+    NEUTRINO_CONF_OPTS += \
+	--with-stb-hal-includes=$(SOURCE_DIR)/$(LIBSTB_HAL_FLAVOUR)/include \
+	--with-stb-hal-build=$(LIBSTB_HAL_OBJ_DIR)
+  endif
+
 else
   NEUTRINO_DEPENDENCIES += libstb-hal
   NEUTRINO_CONF_OPTS += \

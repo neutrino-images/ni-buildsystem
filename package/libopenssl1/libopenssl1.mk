@@ -32,6 +32,11 @@ LIBOPENSSL1_CONF_OPTS += \
 	$(TARGET_CFLAGS) \
 	$(TARGET_LDFLAGS) \
 
+# OpenSSL 1.0.2 does not build in parallel: libcrypto can be put together
+# before all its parts are compiled
+LIBOPENSSL1_MAKE = \
+	$(MAKE1)
+
 define LIBOPENSSL1_CONFIGURE_CMDS
 	$(CD) $(PKG_BUILD_DIR); \
 		./Configure $($(PKG)_CONF_OPTS)
