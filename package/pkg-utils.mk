@@ -70,6 +70,13 @@ ifeq ($(PKG_DESTINATION),HOST)
       endif
     endif
   endif
+  ifeq ($(PKG_MODE),PERL)
+    ifndef $(PKG)_PREFER_INSTALLER
+      ifdef $(PKG_PARENT)_PREFER_INSTALLER
+        $(PKG)_PREFER_INSTALLER = $$($(PKG_PARENT)_PREFER_INSTALLER)
+      endif
+    endif
+  endif
   ifeq ($(PKG_MODE),GOLANG)
     ifndef $(PKG)_GOMOD
       ifdef $(PKG_PARENT)_GOMOD
@@ -188,6 +195,10 @@ ifndef $(PKG)_CONFIGURE_CMDS
     $(PKG)_CONFIGURE_CMDS = $$(WAF_CONFIGURE_CMDS_DEFAULT)
   else ifeq ($(PKG_MODE),GOLANG)
     $(PKG)_CONFIGURE_CMDS = $$(GOLANG_CONFIGURE_CMDS_DEFAULT)
+  else ifeq ($(PKG_MODE),PERL)
+    ifeq ($(PKG_DESTINATION),HOST)
+      $(PKG)_CONFIGURE_CMDS = $$(HOST_PERL_CONFIGURE_CMDS_DEFAULT)
+    endif
   else
     $(PKG)_CONFIGURE_CMDS = echo "$(PKG_NO_CONFIGURE)"
   endif
@@ -256,6 +267,15 @@ ifeq ($(PKG_MODE),LUAROCKS)
   endif
   ifndef $(PKG)_SUBDIR
     $$(error $(PKG_PARENT)_SUBDIR must be set)
+  endif
+endif
+
+# perl
+ifeq ($(PKG_MODE),PERL)
+  ifeq ($(PKG_DESTINATION),HOST)
+    ifndef $(PKG)_PREFER_INSTALLER
+      $(PKG)_PREFER_INSTALLER = MB
+    endif
   endif
 endif
 
@@ -366,6 +386,10 @@ ifndef $(PKG)_BUILD_CMDS
     else
       $(PKG)_BUILD_CMDS = $$(TARGET_GOLANG_BUILD_CMDS_DEFAULT)
     endif
+  else ifeq ($(PKG_MODE),PERL)
+    ifeq ($(PKG_DESTINATION),HOST)
+      $(PKG)_BUILD_CMDS = $$(HOST_PERL_BUILD_CMDS_DEFAULT)
+    endif
   else
     $(PKG)_BUILD_CMDS = echo "$(PKG_NO_BUILD)"
   endif
@@ -434,6 +458,10 @@ ifndef $(PKG)_INSTALL_CMDS
       $(PKG)_INSTALL_CMDS = $$(HOST_GOLANG_INSTALL_CMDS_DEFAULT)
     else
       $(PKG)_INSTALL_CMDS = $$(TARGET_GOLANG_INSTALL_CMDS_DEFAULT)
+    endif
+  else ifeq ($(PKG_MODE),PERL)
+    ifeq ($(PKG_DESTINATION),HOST)
+      $(PKG)_INSTALL_CMDS = $$(HOST_PERL_INSTALL_CMDS_DEFAULT)
     endif
   else
     $(PKG)_INSTALL_CMDS = echo "$(PKG_NO_INSTALL)"
@@ -538,6 +566,11 @@ ifeq ($(PKG_MODE),WAF)
 endif
 ifeq ($(PKG_MODE),GOLANG)
   $(PKG)_DEPENDENCIES += host-go
+endif
+ifeq ($(PKG_MODE),PERL)
+  ifeq ($(PKG_DESTINATION),HOST)
+    $(PKG)_DEPENDENCIES += host-perl
+  endif
 endif
 
 # cleanup
