@@ -29,6 +29,13 @@ define HOST_PERL_CONFIGURE_CMDS_DEFAULT
 		fi
 endef
 
+define HOST_PERL_CONFIGURE
+	@$(call MESSAGE,"Configuring $(pkgname)")
+	$(foreach hook,$($(PKG)_PRE_CONFIGURE_HOOKS),$(call $(hook))$(sep))
+	$(Q)$(call $(PKG)_CONFIGURE_CMDS)
+	$(foreach hook,$($(PKG)_POST_CONFIGURE_HOOKS),$(call $(hook))$(sep))
+endef
+
 define HOST_PERL_BUILD_CMDS_DEFAULT
 	$(CD) $(PKG_BUILD_DIR); \
 		if $(PERL_USE_MB); then \
@@ -36,6 +43,13 @@ define HOST_PERL_BUILD_CMDS_DEFAULT
 		else \
 			$(MAKE1) $($(PKG)_BUILD_OPTS) pure_all; \
 		fi
+endef
+
+define HOST_PERL_BUILD
+	@$(call MESSAGE,"Building $(pkgname)")
+	$(foreach hook,$($(PKG)_PRE_BUILD_HOOKS),$(call $(hook))$(sep))
+	$(Q)$(call $(PKG)_BUILD_CMDS)
+	$(foreach hook,$($(PKG)_POST_BUILD_HOOKS),$(call $(hook))$(sep))
 endef
 
 define HOST_PERL_INSTALL_CMDS_DEFAULT
@@ -47,13 +61,20 @@ define HOST_PERL_INSTALL_CMDS_DEFAULT
 		fi
 endef
 
+define HOST_PERL_INSTALL
+	@$(call MESSAGE,"Installing $(pkgname)")
+	$(foreach hook,$($(PKG)_PRE_INSTALL_HOOKS),$(call $(hook))$(sep))
+	$(Q)$(call $(PKG)_INSTALL_CMDS)
+	$(foreach hook,$($(PKG)_POST_INSTALL_HOOKS),$(call $(hook))$(sep))
+endef
+
 # -----------------------------------------------------------------------------
 
 define host-perl-package
 	$(eval PKG_MODE = $(pkg-mode))
 	$(call PREPARE,$(1))
-	$(if $(filter $(1),$(PKG_NO_CONFIGURE)),,$(call HOST_MAKE_CONFIGURE))
-	$(if $(filter $(1),$(PKG_NO_BUILD)),,$(call HOST_MAKE_BUILD))
-	$(if $(filter $(1),$(PKG_NO_INSTALL)),,$(call HOST_MAKE_INSTALL))
+	$(if $(filter $(1),$(PKG_NO_CONFIGURE)),,$(call HOST_PERL_CONFIGURE))
+	$(if $(filter $(1),$(PKG_NO_BUILD)),,$(call HOST_PERL_BUILD))
+	$(if $(filter $(1),$(PKG_NO_INSTALL)),,$(call HOST_PERL_INSTALL))
 	$(call FOLLOWUP,$(1))
 endef
