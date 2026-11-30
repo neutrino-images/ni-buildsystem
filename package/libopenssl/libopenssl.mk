@@ -85,3 +85,27 @@ LIBOPENSSL_TARGET_FINALIZE_HOOKS += LIBOPENSSL_COMPATIBILITY_LINKS
 
 libopenssl: | $(TARGET_DIR)
 	$(call autotools-package)
+
+# -----------------------------------------------------------------------------
+
+HOST_LIBOPENSSL_CONF_ENV = \
+	$(HOST_CONFIGURE_ENV)
+
+HOST_LIBOPENSSL_CONF_OPTS = \
+	--prefix=$(HOST_DIR) \
+	--openssldir=$(HOST_DIR)/etc/ssl \
+	shared \
+	no-tests \
+	no-fuzz-afl \
+	no-fuzz-libfuzzer
+
+define HOST_LIBOPENSSL_CONFIGURE_CMDS
+	$(CD) $(PKG_BUILD_DIR); \
+		$($(PKG)_CONF_ENV) ./config $($(PKG)_CONF_OPTS)
+endef
+
+HOST_LIBOPENSSL_MAKE_INSTALL_ARGS = \
+	install_sw
+
+host-libopenssl: | $(HOST_DIR)
+	$(call host-generic-package)
