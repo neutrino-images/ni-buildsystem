@@ -47,10 +47,22 @@ SAMBA4_CROSS_ANSWERS = $(PKG_BUILD_DIR)/cross-answers.txt
 # fcntl(F_SETRW_HINT) needs kernel headers >= 4.13
 SAMBA4_FCNTL_HINTS = $(if $(filter $(firstword $(shell printf '%s\n' 4.13 $(KERNEL_VERSION) | sort -V)),4.13),OK,NO)
 
+# glibc has 128 signals on MIPS and 64 on ARM
+ifeq ($(TARGET_ARCH),mips)
+  SAMBA4_NSIG = 128
+  SAMBA4_SIGRTMAX = 127
+else
+  SAMBA4_NSIG = 65
+  SAMBA4_SIGRTMAX = 64
+endif
+
 define SAMBA4_INSTALL_CROSS_ANSWERS
 	$(INSTALL_DATA) $(PKG_FILES_DIR)/samba4-cross-answers.txt $(SAMBA4_CROSS_ANSWERS)
 	echo 'Checking whether fcntl supports setting/getting hints: $(SAMBA4_FCNTL_HINTS)' >> $(SAMBA4_CROSS_ANSWERS)
 	echo 'Checking uname machine type: "$(TARGET_ARCH)"' >> $(SAMBA4_CROSS_ANSWERS)
+	echo 'Checking value of NSIG: "$(SAMBA4_NSIG)"' >> $(SAMBA4_CROSS_ANSWERS)
+	echo 'Checking value of _NSIG: "$(SAMBA4_NSIG)"' >> $(SAMBA4_CROSS_ANSWERS)
+	echo 'Checking value of SIGRTMAX: "$(SAMBA4_SIGRTMAX)"' >> $(SAMBA4_CROSS_ANSWERS)
 endef
 SAMBA4_PRE_CONFIGURE_HOOKS += SAMBA4_INSTALL_CROSS_ANSWERS
 
