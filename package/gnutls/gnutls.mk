@@ -10,10 +10,10 @@ GNUTLS_DIR = gnutls-$(GNUTLS_VERSION)
 GNUTLS_SOURCE = gnutls-$(GNUTLS_VERSION).tar.xz
 GNUTLS_SITE = https://www.gnupg.org/ftp/gcrypt/gnutls/v$(GNUTLS_VERSION_MAJOR)
 
-# * libtasn1 and libunistring are taken from the gnutls sources
-#   (--with-included-*), so we don't need extra packages for them.
+# * libunistring is taken from the gnutls sources (--with-included-unistring),
+#   so we don't need an extra package for it.
 
-GNUTLS_DEPENDENCIES = nettle zlib
+GNUTLS_DEPENDENCIES = libtasn1 nettle zlib
 
 GNUTLS_CONF_ENV = \
 	gl_cv_socket_ipv6=yes \
@@ -35,7 +35,6 @@ GNUTLS_CONF_OPTS = \
 	--disable-ssl2-support \
 	--disable-tests \
 	--disable-tools \
-	--with-included-libtasn1 \
 	--with-included-unistring \
 	--with-zlib \
 	--without-brotli \
@@ -53,7 +52,6 @@ GNUTLS_CONF_OPTS = \
 	--without-libpthread-prefix \
 	--without-libseccomp-prefix \
 	--without-librt-prefix \
-	--without-libz-prefix \
 	--with-default-trust-store-file=$(CA_BUNDLE_CERTS_DIR)/$(CA_BUNDLE_CERT)
 
 gnutls: | $(TARGET_DIR)
