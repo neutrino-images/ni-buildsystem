@@ -123,7 +123,7 @@ python3: | $(TARGET_DIR)
 
 # -----------------------------------------------------------------------------
 
-HOST_PYTHON3_DEPENDENCIES = host-expat host-zlib host-libffi
+HOST_PYTHON3_DEPENDENCIES = host-expat host-zlib host-libffi host-libopenssl
 
 #HOST_PYTHON3_AUTORECONF = YES
 
@@ -149,12 +149,12 @@ HOST_PYTHON3_CONF_ENV += \
 	py_cv_module__codecs_kr=n/a \
 	py_cv_module__codecs_tw=n/a \
 	py_cv_module__hashlib=n/a \
-	py_cv_module__ssl=n/a \
 	py_cv_module__uuid=n/a \
 	py_cv_module__zstd=n/a
 
 HOST_PYTHON3_CONF_OPTS += \
 	--without-ensurepip \
+	--with-openssl=$(HOST_DIR) \
 	--with-expat=system \
 	--disable-curses \
 	--disable-idle3 \
