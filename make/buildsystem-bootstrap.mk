@@ -131,7 +131,7 @@ ifeq ($(BOXSERIES),hd2)
 endif
 ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd5x hd6x vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse))
 	$(CD) $(TARGET_base_libdir); \
-		ln -sf ld-2.27.so ld-linux.so.3
+		ln -sf ld-linux-armhf.so.3 ld-linux.so.3
 endif
 	$(CD) $(TARGET_libdir); \
 		ln -sf ../../lib/libgcc_s.so.1 libgcc_s.so.1
