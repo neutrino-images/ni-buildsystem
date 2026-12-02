@@ -112,11 +112,6 @@ MAINTAINER = $(shell whoami)
 
 # -----------------------------------------------------------------------------
 
-# use lastest VU+ drivers
-#BS_PACKAGE_VUPLUS_DRIVERS_LATEST = y
-
-# -----------------------------------------------------------------------------
-
 # Rebuild a package automatically when its makefile has changed (default: y)
 #BS_REBUILD_ON_MK_CHANGE = n
 

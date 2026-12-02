@@ -113,9 +113,6 @@ endif
 # neutrino: weather api key; no default key available
 BS_PACKAGE_NEUTRINO_WEATHER_API_KEY ?=
 
-# vu+ drivers: use latest version
-BS_PACKAGE_VUPLUS_DRIVERS_LATEST ?= n
-
 # -----------------------------------------------------------------------------
 
 # image: add own packages
