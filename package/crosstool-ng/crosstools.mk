@@ -16,7 +16,8 @@ crosstools:
 	$(foreach boxseries,$(CROSSTOOLS_BOXSERIES),\
 		$(MAKE) BOXSERIES=$(boxseries) crosstool$(sep))
 
-crosstool.renew: ccache-clean cross-clean crosstool
+crosstool.renew: ccache-clean cross-clean
+	$(MAKE) crosstool
 
 crosstools.renew:
 	$(foreach boxseries,$(CROSSTOOLS_BOXSERIES),\
