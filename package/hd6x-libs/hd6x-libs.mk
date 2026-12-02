@@ -4,25 +4,27 @@
 #
 ################################################################################
 
-HD60_LIBS_VERSION = 20200622
+# versions as in oe-alliance (meta-gfutures, meta-maxytec); the archives of
+# gfutures and maxytec are identical
+HD60_LIBS_VERSION = 20261115
 HD60_LIBS_DIR = hiplay
 HD60_LIBS_SOURCE = gfutures-libs-3798mv200-$(HD60_LIBS_VERSION).zip
-HD60_LIBS_SITE = http://source.mynonpublic.com/gfutures
+HD60_LIBS_SITE = https://source.mynonpublic.com/gfutures
 
-HD61_LIBS_VERSION = 20200622
+HD61_LIBS_VERSION = 20261115
 HD61_LIBS_DIR = hiplay
 HD61_LIBS_SOURCE = gfutures-libs-3798mv200-$(HD61_LIBS_VERSION).zip
-HD61_LIBS_SITE = http://source.mynonpublic.com/gfutures
+HD61_LIBS_SITE = https://source.mynonpublic.com/gfutures
 
-MULTIBOX_LIBS_VERSION = 20200622
+MULTIBOX_LIBS_VERSION = 20261115
 MULTIBOX_LIBS_DIR = hiplay
-MULTIBOX_LIBS_SOURCE = maxytec-libs-3798mv200-$(MULTIBOXSE_LIBS_VERSION).zip
-MULTIBOX_LIBS_SITE = http://source.mynonpublic.com/maxytec
+MULTIBOX_LIBS_SOURCE = maxytec-libs-3798mv200-$(MULTIBOX_LIBS_VERSION).zip
+MULTIBOX_LIBS_SITE = https://source.mynonpublic.com/maxytec
 
-MULTIBOXSE_LIBS_VERSION = 20200622
+MULTIBOXSE_LIBS_VERSION = 20261115
 MULTIBOXSE_LIBS_DIR = hiplay
 MULTIBOXSE_LIBS_SOURCE = maxytec-libs-3798mv200-$(MULTIBOXSE_LIBS_VERSION).zip
-MULTIBOXSE_LIBS_SITE = http://source.mynonpublic.com/maxytec
+MULTIBOXSE_LIBS_SITE = https://source.mynonpublic.com/maxytec
 
 hd60-libs \
 hd61-libs \

@@ -4,25 +4,26 @@
 #
 ################################################################################
 
-HD60_DRIVERS_VERSION = 20200731
+# versions as in oe-alliance (meta-gfutures, meta-maxytec), for kernel 4.4.176
+HD60_DRIVERS_VERSION = 20261126
 HD60_DRIVERS_DIR = hd60-drivers
 HD60_DRIVERS_SOURCE = hd60-drivers-$(KERNEL_VERSION)-$(HD60_DRIVERS_VERSION).zip
-HD60_DRIVERS_SITE = http://source.mynonpublic.com/gfutures
+HD60_DRIVERS_SITE = https://source.mynonpublic.com/gfutures
 
-HD61_DRIVERS_VERSION = 20200731
+HD61_DRIVERS_VERSION = 20261126
 HD61_DRIVERS_DIR = hd61-drivers
 HD61_DRIVERS_SOURCE = hd61-drivers-$(KERNEL_VERSION)-$(HD61_DRIVERS_VERSION).zip
-HD61_DRIVERS_SITE = http://source.mynonpublic.com/gfutures
+HD61_DRIVERS_SITE = https://source.mynonpublic.com/gfutures
 
-MULTIBOX_DRIVERS_VERSION = 20201204
+MULTIBOX_DRIVERS_VERSION = 20261126
 MULTIBOX_DRIVERS_DIR = multibox-drivers
 MULTIBOX_DRIVERS_SOURCE = multibox-drivers-$(KERNEL_VERSION)-$(MULTIBOX_DRIVERS_VERSION).zip
-MULTIBOX_DRIVERS_SITE = http://source.mynonpublic.com/maxytec
+MULTIBOX_DRIVERS_SITE = https://source.mynonpublic.com/maxytec
 
-MULTIBOXSE_DRIVERS_VERSION = 20211129
+MULTIBOXSE_DRIVERS_VERSION = 20261126
 MULTIBOXSE_DRIVERS_DIR = multiboxse-drivers
 MULTIBOXSE_DRIVERS_SOURCE = multiboxse-drivers-$(KERNEL_VERSION)-$(MULTIBOXSE_DRIVERS_VERSION).zip
-MULTIBOXSE_DRIVERS_SITE = http://source.mynonpublic.com/maxytec
+MULTIBOXSE_DRIVERS_SITE = https://source.mynonpublic.com/maxytec
 
 hd60-drivers \
 hd61-drivers \

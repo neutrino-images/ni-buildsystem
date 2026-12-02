@@ -334,26 +334,29 @@ HD6X_IMAGE_LINK = $(HD6X_IMAGE_NAME).ext4
 HD6X_BOOTOPTIONS_PARTITION_SIZE = 32768
 HD6X_IMAGE_ROOTFS_SIZE = 1024M
 
-HD6X_BOOTARGS_DATE = 20200504
+# versions as in oe-alliance (meta-gfutures); the partitions carry a dtbo.img
+# since 20221130, which the new bootargs flash (flashdtbo)
+HD6X_BOOTARGS_DATE = 20221130
 HD6X_BOOTARGS_SOURCE = $(BOXMODEL)-bootargs-$(HD6X_BOOTARGS_DATE).zip
-HD6X_PARTITONS_DATE = 20200319
+HD6X_PARTITONS_DATE = 20221130
 HD6X_PARTITONS_SOURCE = $(BOXMODEL)-partitions-$(HD6X_PARTITONS_DATE).zip
-HD6X_RECOVERY_DATE = 20200424
+HD6X_RECOVERY_DATE = 20221130
 HD6X_RECOVERY_SOURCE = $(BOXMODEL)-recovery-$(HD6X_RECOVERY_DATE).zip
 
-HD6X_MULTI_RECOVERY_SITE = http://downloads.mutant-digital.net/$(BOXMODEL)
+HD6X_MULTI_RECOVERY_SITE = https://source.mynonpublic.com/gfutures
 
-# avoid warning: overriding recipe
+# the multibox rules name the same files; define the downloads only for the
+# own boxes (avoids "overriding recipe" and a download from the wrong site)
 ifeq ($(BOXMODEL),$(filter $(BOXMODEL),hd60 hd61))
 $(DL_DIR)/$(HD6X_BOOTARGS_SOURCE):
 	$(download) $(HD6X_MULTI_RECOVERY_SITE)/$(HD6X_BOOTARGS_SOURCE)
-endif
 
 $(DL_DIR)/$(HD6X_PARTITONS_SOURCE):
 	$(download) $(HD6X_MULTI_RECOVERY_SITE)/$(HD6X_PARTITONS_SOURCE)
 
 $(DL_DIR)/$(HD6X_RECOVERY_SOURCE):
 	$(download) $(HD6X_MULTI_RECOVERY_SITE)/$(HD6X_RECOVERY_SOURCE)
+endif
 
 flash-image-hd6x-multi-recovery: $(DL_DIR)/$(HD6X_BOOTARGS_SOURCE)
 flash-image-hd6x-multi-recovery: $(DL_DIR)/$(HD6X_PARTITONS_SOURCE)
@@ -428,33 +431,29 @@ MULTIBOX_IMAGE_LINK = $(HD6X_IMAGE_NAME).ext4
 MULTIBOX_BOOTOPTIONS_PARTITION_SIZE = 2048
 MULTIBOX_IMAGE_ROOTFS_SIZE = 1024M
 
-ifeq ($(BOXMODEL),multibox)
-  MULTIBOX_BOOTARGS_DATE = 20200504
-  MULTIBOX_FASTBOOT_DATE = 20200319
-  MULTIBOX_RECOVERY_DATE = 20210118
-else ifeq ($(BOXMODEL),multiboxse)
-  MULTIBOX_BOOTARGS_DATE = 20201110
-  MULTIBOX_FASTBOOT_DATE = 20201110
-  MULTIBOX_RECOVERY_DATE = 20201110
-else
-  # not a multibox; only defined to keep all variables set
-  MULTIBOX_BOOTARGS_DATE = $(empty)
-  MULTIBOX_FASTBOOT_DATE = $(empty)
-  MULTIBOX_RECOVERY_DATE = $(empty)
-endif
+# versions as in oe-alliance (meta-maxytec); the bootargs of 20221130 flash a
+# dtbo.img too (flashdtbo), which comes in an archive of its own
+MULTIBOX_BOOTARGS_DATE = 20221130
+MULTIBOX_DTBO_DATE = 20221130
+MULTIBOX_FASTBOOT_DATE = 20221130
+MULTIBOX_RECOVERY_DATE = 20221130
 MULTIBOX_BOOTARGS_SOURCE = $(BOXMODEL)-bootargs-$(MULTIBOX_BOOTARGS_DATE).zip
+MULTIBOX_DTBO_SOURCE = $(BOXMODEL)-dtbo-$(MULTIBOX_DTBO_DATE).zip
 MULTIBOX_FASTBOOT_SOURCE = $(BOXMODEL)-fastboot-$(MULTIBOX_FASTBOOT_DATE).zip
 MULTIBOX_PARAM_DATE = 20200630
 MULTIBOX_PARAM_SOURCE = 3798mv200-param-$(MULTIBOX_PARAM_DATE).zip
 MULTIBOX_RECOVERY_SOURCE = $(BOXMODEL)-recovery-$(MULTIBOX_RECOVERY_DATE).zip
 
-MULTIBOX_MULTI_RECOVERY_SITE = http://source.mynonpublic.com/maxytec
+MULTIBOX_MULTI_RECOVERY_SITE = https://source.mynonpublic.com/maxytec
 
-# avoid warning: overriding recipe
+# the hd6x rules name the same files; define the downloads only for the own
+# boxes (avoids "overriding recipe" and a download from the wrong site)
 ifeq ($(BOXMODEL),$(filter $(BOXMODEL),multibox multiboxse))
 $(DL_DIR)/$(MULTIBOX_BOOTARGS_SOURCE):
 	$(download) $(MULTIBOX_MULTI_RECOVERY_SITE)/$(MULTIBOX_BOOTARGS_SOURCE)
-endif
+
+$(DL_DIR)/$(MULTIBOX_DTBO_SOURCE):
+	$(download) $(MULTIBOX_MULTI_RECOVERY_SITE)/$(MULTIBOX_DTBO_SOURCE)
 
 $(DL_DIR)/$(MULTIBOX_FASTBOOT_SOURCE):
 	$(download) $(MULTIBOX_MULTI_RECOVERY_SITE)/$(MULTIBOX_FASTBOOT_SOURCE)
@@ -464,8 +463,10 @@ $(DL_DIR)/$(MULTIBOX_PARAM_SOURCE):
 
 $(DL_DIR)/$(MULTIBOX_RECOVERY_SOURCE):
 	$(download) $(MULTIBOX_MULTI_RECOVERY_SITE)/$(MULTIBOX_RECOVERY_SOURCE)
+endif
 
 flash-image-multibox-multi-recovery: $(DL_DIR)/$(MULTIBOX_BOOTARGS_SOURCE)
+flash-image-multibox-multi-recovery: $(DL_DIR)/$(MULTIBOX_DTBO_SOURCE)
 flash-image-multibox-multi-recovery: $(DL_DIR)/$(MULTIBOX_FASTBOOT_SOURCE)
 flash-image-multibox-multi-recovery: $(DL_DIR)/$(MULTIBOX_PARAM_SOURCE)
 flash-image-multibox-multi-recovery: $(DL_DIR)/$(MULTIBOX_RECOVERY_SOURCE)
@@ -473,6 +474,7 @@ flash-image-multibox-multi-recovery: | $(IMAGE_DIR)
 	rm -rf $(IMAGE_BUILD_DIR)
 	$(INSTALL) -d $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)
 	unzip -o $(DL_DIR)/$(MULTIBOX_BOOTARGS_SOURCE) -d $(IMAGE_BUILD_DIR)
+	unzip -o $(DL_DIR)/$(MULTIBOX_DTBO_SOURCE) -d $(IMAGE_BUILD_DIR)
 	unzip -o $(DL_DIR)/$(MULTIBOX_FASTBOOT_SOURCE) -d $(IMAGE_BUILD_DIR)
 	unzip -o $(DL_DIR)/$(MULTIBOX_PARAM_SOURCE) -d $(IMAGE_BUILD_DIR)
 	unzip -o $(DL_DIR)/$(MULTIBOX_RECOVERY_SOURCE) -d $(IMAGE_BUILD_DIR)
@@ -504,7 +506,9 @@ flash-image-multibox-multi-recovery: | $(IMAGE_DIR)
 	mcopy -i $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/$(MULTIBOX_BOOT_IMAGE) -v $(IMAGE_BUILD_DIR)/STARTUP_LINUX_4 ::
 	mcopy -i $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/$(MULTIBOX_BOOT_IMAGE) -v $(IMAGE_BUILD_DIR)/STARTUP_RECOVERY ::
 	mcopy -i $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/$(MULTIBOX_BOOT_IMAGE) -v $(IMAGE_BUILD_DIR)/bootmenu.conf ::
-	mv $(IMAGE_BUILD_DIR)/pq_param.bin $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)
+	# the flash script of the bootargs loads bootargs.bin and pqparam.bin
+	mv $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/bootargs-8gb.bin $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/bootargs.bin
+	mv $(IMAGE_BUILD_DIR)/pq_param.bin $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/pqparam.bin
 	mv $(IMAGE_BUILD_DIR)/baseparam.img $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)
 	echo boot-recovery > $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/misc-boot.img
 	rm -rf $(IMAGE_BUILD_DIR)/STARTUP*

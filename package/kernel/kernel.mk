@@ -24,26 +24,21 @@ GFUTURES_4_10_PATCH += \
 	gfutures/linux-4.10.12-dvb-core-section-callback-uaf-guard.patch
 
 # arm hd60/hd61/multibox/multiboxse
+# the 4.4.176 sources of gfutures/maxytec (20210920, as in oe-alliance) already
+# carry remote, log2, const register, dib7000, dvb-usb, the module.h and
+# compiler_attributes.h fixes and half of the buffer size fix; the wifi
+# backport of 4.4.183 is left out, like in oe-alliance
 GFUTURES_4_4_PATCH = \
-	gfutures/0001-remote.patch \
-	gfutures/0002-log2-give-up-on-gcc-constant-optimizations.patch \
-	gfutures/0003-dont-mark-register-as-const.patch \
 	gfutures/0004-linux-fix-buffer-size-warning-error.patch \
 	gfutures/0005-xbox-one-tuner-4.4.patch \
 	gfutures/0006-dvb-media-tda18250-support-for-new-silicon-tuner.patch \
 	gfutures/0007-dvb-mn88472-staging.patch \
 	gfutures/0008-HauppaugeWinTV-dualHD.patch \
-	gfutures/0009-dib7000-linux_4.4.179.patch \
-	gfutures/0010-dvb-usb-linux_4.4.179.patch \
-	gfutures/0011-wifi-linux_4.4.183.patch \
 	gfutures/0012-move-default-dialect-to-SMB3.patch \
-	gfutures/0013-modules_mark__inittest__exittest_as__maybe_unused.patch \
-	gfutures/0014-includelinuxmodule_h_copy__init__exit_attrs_to_initcleanup_module.patch \
-	gfutures/0015-Backport_minimal_compiler_attributes_h_to_support_GCC_9.patch \
 	gfutures/0016-mn88472_reset_stream_ID_reg_if_no_PLP_given.patch
 
 GFUTURES_4_4_PATCH += \
-	gfutures/linux-4.4.35-dvb-core-section-callback-uaf-guard.patch
+	gfutures/linux-4.4.176-dvb-core-section-callback-uaf-guard.patch
 
 # arm vuduo
 VUPLUS_3_9_PATCH = \

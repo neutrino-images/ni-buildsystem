@@ -49,11 +49,11 @@ endif
   BOOT_PARTITION = 1
 
 else ifeq ($(BOXMODEL),$(filter $(BOXMODEL),hd60))
-  KERNEL_VERSION = 4.4.35
-  KERNEL_DATE = 20200219
+  KERNEL_VERSION = 4.4.176
+  KERNEL_DATE = 20210920
   KERNEL_DIR = linux-$(KERNEL_VERSION)
   KERNEL_SOURCE = linux-$(KERNEL_VERSION)-$(KERNEL_DATE)-arm.tar.gz
-  KERNEL_SITE = http://source.mynonpublic.com/gfutures
+  KERNEL_SITE = https://source.mynonpublic.com/gfutures
 
   KERNEL_DTB = $(KERNEL_OBJ_DIR)/arch/$(TARGET_ARCH)/boot/dts/hi3798mv200.dtb
   KERNEL_CONFIG = $(PKG_FILES_DIR)/kernel-hd6x.defconfig
@@ -61,11 +61,11 @@ else ifeq ($(BOXMODEL),$(filter $(BOXMODEL),hd60))
   BOOT_PARTITION = 4
 
 else ifeq ($(BOXMODEL),$(filter $(BOXMODEL),hd61))
-  KERNEL_VERSION = 4.4.35
-  KERNEL_DATE = 20181228
+  KERNEL_VERSION = 4.4.176
+  KERNEL_DATE = 20210920
   KERNEL_DIR = linux-$(KERNEL_VERSION)
   KERNEL_SOURCE = linux-$(KERNEL_VERSION)-$(KERNEL_DATE)-arm.tar.gz
-  KERNEL_SITE = http://source.mynonpublic.com/gfutures
+  KERNEL_SITE = https://source.mynonpublic.com/gfutures
 
   KERNEL_DTB = $(KERNEL_OBJ_DIR)/arch/$(TARGET_ARCH)/boot/dts/hi3798mv200.dtb
   KERNEL_CONFIG = $(PKG_FILES_DIR)/kernel-hd6x.defconfig
@@ -73,11 +73,11 @@ else ifeq ($(BOXMODEL),$(filter $(BOXMODEL),hd61))
   BOOT_PARTITION = 4
 
 else ifeq ($(BOXMODEL),$(filter $(BOXMODEL),multibox multiboxse))
-  KERNEL_VERSION = 4.4.35
-  KERNEL_DATE = 20200219
+  KERNEL_VERSION = 4.4.176
+  KERNEL_DATE = 20210920
   KERNEL_DIR = linux-$(KERNEL_VERSION)
   KERNEL_SOURCE = linux-$(KERNEL_VERSION)-$(KERNEL_DATE)-arm.tar.gz
-  KERNEL_SITE = http://source.mynonpublic.com/maxytec
+  KERNEL_SITE = https://source.mynonpublic.com/maxytec
 
   KERNEL_DTB = $(KERNEL_OBJ_DIR)/arch/$(TARGET_ARCH)/boot/dts/hi3798mv200.dtb
   KERNEL_CONFIG = $(PKG_FILES_DIR)/kernel-hd6x.defconfig

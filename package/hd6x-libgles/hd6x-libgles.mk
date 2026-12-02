@@ -4,25 +4,27 @@
 #
 ################################################################################
 
-HD60_LIBGLES_VERSION = 20181201
-HD60_LIBGLES_DIR = hd60-mali
-HD60_LIBGLES_SOURCE = hd60-mali-$(HD60_LIBGLES_VERSION).zip
-HD60_LIBGLES_SITE = http://downloads.mutant-digital.net/hd60
+# versions as in oe-alliance (meta-gfutures, meta-maxytec); the archives of
+# gfutures and maxytec are identical
+HD60_LIBGLES_VERSION = 20261118
+HD60_LIBGLES_DIR = gfutures-mali
+HD60_LIBGLES_SOURCE = gfutures-mali-3798mv200-$(HD60_LIBGLES_VERSION).zip
+HD60_LIBGLES_SITE = https://source.mynonpublic.com/gfutures
 
-HD61_LIBGLES_VERSION = 20181201
-HD61_LIBGLES_DIR = hd61-mali
-HD61_LIBGLES_SOURCE = hd61-mali-$(HD61_LIBGLES_VERSION).zip
-HD61_LIBGLES_SITE = http://downloads.mutant-digital.net/hd61
+HD61_LIBGLES_VERSION = 20261118
+HD61_LIBGLES_DIR = gfutures-mali
+HD61_LIBGLES_SOURCE = gfutures-mali-3798mv200-$(HD61_LIBGLES_VERSION).zip
+HD61_LIBGLES_SITE = https://source.mynonpublic.com/gfutures
 
-MULTIBOX_LIBGLES_VERSION = 20190104
+MULTIBOX_LIBGLES_VERSION = 20261118
 MULTIBOX_LIBGLES_DIR = maxytec-mali
-MULTIBOX_LIBGLES_SOURCE = maxytec-mali-3798mv200-$(MULTIBOXSE_LIBGLES_VERSION).zip
-MULTIBOX_LIBGLES_SITE = http://source.mynonpublic.com/maxytec
+MULTIBOX_LIBGLES_SOURCE = maxytec-mali-3798mv200-$(MULTIBOX_LIBGLES_VERSION).zip
+MULTIBOX_LIBGLES_SITE = https://source.mynonpublic.com/maxytec
 
-MULTIBOXSE_LIBGLES_VERSION = 20190104
+MULTIBOXSE_LIBGLES_VERSION = 20261118
 MULTIBOXSE_LIBGLES_DIR = maxytec-mali
 MULTIBOXSE_LIBGLES_SOURCE = maxytec-mali-3798mv200-$(MULTIBOXSE_LIBGLES_VERSION).zip
-MULTIBOXSE_LIBGLES_SITE = http://source.mynonpublic.com/maxytec
+MULTIBOXSE_LIBGLES_SITE = https://source.mynonpublic.com/maxytec
 
 hd60-libgles \
 hd61-libgles \
