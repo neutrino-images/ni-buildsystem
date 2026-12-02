@@ -27,6 +27,12 @@ apt-get install libltdl-dev libglib2.0-dev libssl-dev libcurl4-openssl-dev
 
 ```
 
+Zusätzlich für QtWebEngine (openhbbtvbrowser):
+ein 32-Bit-fähiger Host-Compiler für den V8-Snapshot von 32-Bit-ARM
+```bash
+apt-get install g++-multilib
+```
+
 ## 1) Buildsystem initialisieren
 ```bash
 git clone https://github.com/neutrino-images/ni-buildsystem.git
