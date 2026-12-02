@@ -4,40 +4,41 @@
 #
 ################################################################################
 
-VUSOLO4K_LIBGLES_VERSION = $(VUSOLO4K_DRIVERS_VERSION)
+# versions as in oe-alliance (meta-vuplus); they no longer follow the drivers
+VUSOLO4K_LIBGLES_VERSION = 20190424
 VUSOLO4K_LIBGLES_DIR = libgles-vusolo4k
 VUSOLO4K_LIBGLES_SOURCE = libgles-vusolo4k-17.1-$(VUSOLO4K_LIBGLES_VERSION).r0.tar.gz
-VUSOLO4K_LIBGLES_SITE = http://code.vuplus.com/download/release/libgles
+VUSOLO4K_LIBGLES_SITE = https://source.mynonpublic.com/vuplus/release/libgles
 
-VUDUO4K_LIBGLES_VERSION = $(VUDUO4K_DRIVERS_VERSION)
+VUDUO4K_LIBGLES_VERSION = 20191218
 VUDUO4K_LIBGLES_DIR = libgles-vuduo4k
 VUDUO4K_LIBGLES_SOURCE = libgles-vuduo4k-18.1-$(VUDUO4K_LIBGLES_VERSION).r0.tar.gz
-VUDUO4K_LIBGLES_SITE = http://code.vuplus.com/download/release/libgles
+VUDUO4K_LIBGLES_SITE = https://source.mynonpublic.com/vuplus/release/libgles
 
-VUDUO4KSE_LIBGLES_VERSION = $(VUDUO4KSE_DRIVERS_VERSION)
+VUDUO4KSE_LIBGLES_VERSION = 20210527
 VUDUO4KSE_LIBGLES_DIR = libgles-vuduo4kse
 VUDUO4KSE_LIBGLES_SOURCE = libgles-vuduo4kse-17.1-$(VUDUO4KSE_LIBGLES_VERSION).r0.tar.gz
-VUDUO4KSE_LIBGLES_SITE = http://code.vuplus.com/download/release/libgles
+VUDUO4KSE_LIBGLES_SITE = https://source.mynonpublic.com/vuplus/release/libgles
 
-VUULTIMO4K_LIBGLES_VERSION = $(VUULTIMO4K_DRIVERS_VERSION)
+VUULTIMO4K_LIBGLES_VERSION = 20190424
 VUULTIMO4K_LIBGLES_DIR = libgles-vuultimo4k
 VUULTIMO4K_LIBGLES_SOURCE = libgles-vuultimo4k-17.1-$(VUULTIMO4K_LIBGLES_VERSION).r0.tar.gz
-VUULTIMO4K_LIBGLES_SITE = http://code.vuplus.com/download/release/libgles
+VUULTIMO4K_LIBGLES_SITE = https://source.mynonpublic.com/vuplus/release/libgles
 
-VUZERO4K_LIBGLES_VERSION = $(VUZERO4K_DRIVERS_VERSION)
+VUZERO4K_LIBGLES_VERSION = 20210407
 VUZERO4K_LIBGLES_DIR = libgles-vuzero4k
 VUZERO4K_LIBGLES_SOURCE = libgles-vuzero4k-17.1-$(VUZERO4K_LIBGLES_VERSION).r0.tar.gz
-VUZERO4K_LIBGLES_SITE = http://code.vuplus.com/download/release/libgles
+VUZERO4K_LIBGLES_SITE = https://source.mynonpublic.com/vuplus/release/libgles
 
-VUUNO4K_LIBGLES_VERSION = $(VUUNO4K_DRIVERS_VERSION)
+VUUNO4K_LIBGLES_VERSION = 20190424
 VUUNO4K_LIBGLES_DIR = libgles-vuuno4k
 VUUNO4K_LIBGLES_SOURCE = libgles-vuuno4k-17.1-$(VUUNO4K_LIBGLES_VERSION).r0.tar.gz
-VUUNO4K_LIBGLES_SITE = http://code.vuplus.com/download/release/libgles
+VUUNO4K_LIBGLES_SITE = https://source.mynonpublic.com/vuplus/release/libgles
 
-VUUNO4KSE_LIBGLES_VERSION = $(VUUNO4KSE_DRIVERS_VERSION)
+VUUNO4KSE_LIBGLES_VERSION = 20210407
 VUUNO4KSE_LIBGLES_DIR = libgles-vuuno4kse
 VUUNO4KSE_LIBGLES_SOURCE = libgles-vuuno4kse-17.1-$(VUUNO4KSE_LIBGLES_VERSION).r0.tar.gz
-VUUNO4KSE_LIBGLES_SITE = http://code.vuplus.com/download/release/libgles
+VUUNO4KSE_LIBGLES_SITE = https://source.mynonpublic.com/vuplus/release/libgles
 
 vusolo4k-libgles \
 vuduo4k-libgles \

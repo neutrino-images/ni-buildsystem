@@ -88,7 +88,7 @@ else ifeq ($(BOXMODEL),vusolo4k)
   KERNEL_VERSION = 3.14.28-1.8
   KERNEL_DIR = linux
   KERNEL_SOURCE = stblinux-3.14-1.8.tar.bz2
-  KERNEL_SITE = http://code.vuplus.com/download/release/kernel
+  KERNEL_SITE = https://source.mynonpublic.com/vuplus/release/kernel
 
   BOOT_PARTITION = 1
 
@@ -96,7 +96,7 @@ else ifeq ($(BOXMODEL),vuduo4k)
   KERNEL_VERSION = 4.1.45-1.17
   KERNEL_DIR = linux
   KERNEL_SOURCE = stblinux-4.1-1.17.tar.bz2
-  KERNEL_SITE = http://code.vuplus.com/download/release/kernel
+  KERNEL_SITE = https://source.mynonpublic.com/vuplus/release/kernel
 
   BOOT_PARTITION = 6
 
@@ -104,7 +104,7 @@ else ifeq ($(BOXMODEL),vuduo4kse)
   KERNEL_VERSION = 4.1.45-1.17
   KERNEL_DIR = linux
   KERNEL_SOURCE = stblinux-4.1-1.17.tar.bz2
-  KERNEL_SITE = http://code.vuplus.com/download/release/kernel
+  KERNEL_SITE = https://source.mynonpublic.com/vuplus/release/kernel
 
   BOOT_PARTITION = 6
 
@@ -112,7 +112,7 @@ else ifeq ($(BOXMODEL),vuultimo4k)
   KERNEL_VERSION = 3.14.28-1.12
   KERNEL_DIR = linux
   KERNEL_SOURCE = stblinux-3.14-1.12.tar.bz2
-  KERNEL_SITE = http://code.vuplus.com/download/release/kernel
+  KERNEL_SITE = https://source.mynonpublic.com/vuplus/release/kernel
 
   BOOT_PARTITION = 1
 
@@ -120,7 +120,7 @@ else ifeq ($(BOXMODEL),vuzero4k)
   KERNEL_VERSION = 4.1.20-1.9
   KERNEL_DIR = linux
   KERNEL_SOURCE = stblinux-4.1-1.9.tar.bz2
-  KERNEL_SITE = http://code.vuplus.com/download/release/kernel
+  KERNEL_SITE = https://source.mynonpublic.com/vuplus/release/kernel
 
   BOOT_PARTITION = 4
 
@@ -128,7 +128,7 @@ else ifeq ($(BOXMODEL),vuuno4k)
   KERNEL_VERSION = 3.14.28-1.12
   KERNEL_DIR = linux
   KERNEL_SOURCE = stblinux-3.14-1.12.tar.bz2
-  KERNEL_SITE = http://code.vuplus.com/download/release/kernel
+  KERNEL_SITE = https://source.mynonpublic.com/vuplus/release/kernel
 
   BOOT_PARTITION = 1
 
@@ -136,7 +136,7 @@ else ifeq ($(BOXMODEL),vuuno4kse)
   KERNEL_VERSION = 4.1.20-1.9
   KERNEL_DIR = linux
   KERNEL_SOURCE = stblinux-4.1-1.9.tar.bz2
-  KERNEL_SITE = http://code.vuplus.com/download/release/kernel
+  KERNEL_SITE = https://source.mynonpublic.com/vuplus/release/kernel
 
   BOOT_PARTITION = 1
 
@@ -144,7 +144,7 @@ else ifeq ($(BOXMODEL),vuduo)
   KERNEL_VERSION = 3.9.6
   KERNEL_DIR = linux
   KERNEL_SOURCE = stblinux-$(KERNEL_VERSION).tar.bz2
-  KERNEL_SITE = http://code.vuplus.com/download/release/kernel
+  KERNEL_SITE = https://source.mynonpublic.com/vuplus/release/kernel
 
 else
   $(error BOXMODEL '$(BOXMODEL)' has no kernel configuration)
