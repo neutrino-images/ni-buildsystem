@@ -4,30 +4,30 @@
 #
 ################################################################################
 
-HD51_DRIVERS_VERSION = 20191120
+HD51_DRIVERS_VERSION = 20250429
 HD51_DRIVERS_DIR = hd51-drivers
 HD51_DRIVERS_SOURCE = hd51-drivers-$(KERNEL_VERSION)-$(HD51_DRIVERS_VERSION).zip
-HD51_DRIVERS_SITE = http://source.mynonpublic.com/gfutures
+HD51_DRIVERS_SITE = https://source.mynonpublic.com/gfutures
 
-BRE2ZE4K_DRIVERS_VERSION = 20191120
+BRE2ZE4K_DRIVERS_VERSION = 20250429
 BRE2ZE4K_DRIVERS_DIR = bre2ze4k-drivers
 BRE2ZE4K_DRIVERS_SOURCE = bre2ze4k-drivers-$(KERNEL_VERSION)-$(BRE2ZE4K_DRIVERS_VERSION).zip
-BRE2ZE4K_DRIVERS_SITE = http://source.mynonpublic.com/gfutures
+BRE2ZE4K_DRIVERS_SITE = https://source.mynonpublic.com/gfutures
 
-H7_DRIVERS_VERSION = 20191123
+H7_DRIVERS_VERSION = 20250706
 H7_DRIVERS_DIR = h7-drivers
 H7_DRIVERS_SOURCE = h7-drivers-$(KERNEL_VERSION)-$(H7_DRIVERS_VERSION).zip
-H7_DRIVERS_SITE = http://source.mynonpublic.com/zgemma
+H7_DRIVERS_SITE = https://source.mynonpublic.com/zgemma
 
-E4HDULTRA_DRIVERS_VERSION = 20191101
+E4HDULTRA_DRIVERS_VERSION = 20250429
 E4HDULTRA_DRIVERS_DIR = e4hd-drivers
 E4HDULTRA_DRIVERS_SOURCE = e4hd-drivers-$(KERNEL_VERSION)-$(E4HDULTRA_DRIVERS_VERSION).zip
-E4HDULTRA_DRIVERS_SITE = http://source.mynonpublic.com/ceryon
+E4HDULTRA_DRIVERS_SITE = https://source.mynonpublic.com/ceryon
 
 PROTEK4K_DRIVERS_VERSION = 20250429
 PROTEK4K_DRIVERS_DIR = protek4k-drivers
 PROTEK4K_DRIVERS_SOURCE = protek4k-drivers-$(KERNEL_VERSION)-$(PROTEK4K_DRIVERS_VERSION).zip
-PROTEK4K_DRIVERS_SITE = http://source.mynonpublic.com/ceryon
+PROTEK4K_DRIVERS_SITE = https://source.mynonpublic.com/ceryon
 
 hd51-drivers \
 bre2ze4k-drivers \

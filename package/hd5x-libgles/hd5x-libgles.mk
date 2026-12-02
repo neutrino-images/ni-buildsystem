@@ -4,22 +4,25 @@
 #
 ################################################################################
 
-HD51_LIBGLES_VERSION = 20191101
+# versions as in oe-alliance (meta-gfutures, meta-airdigital, meta-ceryon);
+# the 20250217 archives of hd51, h7 and 8100s are identical (all BCM7251S)
+HD51_LIBGLES_VERSION = 20250217
 HD51_LIBGLES_DIR = hd51-v3ddriver
 HD51_LIBGLES_SOURCE = hd51-v3ddriver-$(HD51_LIBGLES_VERSION).zip
-HD51_LIBGLES_SITE = http://downloads.mutant-digital.net/v3ddriver
+HD51_LIBGLES_SITE = https://source.mynonpublic.com/gfutures
 
-BRE2ZE4K_LIBGLES_VERSION = 20191101
-BRE2ZE4K_LIBGLES_DIR = bre2ze4k-v3ddriver
-BRE2ZE4K_LIBGLES_SOURCE = bre2ze4k-v3ddriver-$(BRE2ZE4K_LIBGLES_VERSION).zip
-BRE2ZE4K_LIBGLES_SITE = http://downloads.mutant-digital.net/v3ddriver
+# there is no bre2ze4k-v3ddriver of 20250217; it takes the one of the hd51
+BRE2ZE4K_LIBGLES_VERSION = 20250217
+BRE2ZE4K_LIBGLES_DIR = hd51-v3ddriver
+BRE2ZE4K_LIBGLES_SOURCE = hd51-v3ddriver-$(BRE2ZE4K_LIBGLES_VERSION).zip
+BRE2ZE4K_LIBGLES_SITE = https://source.mynonpublic.com/gfutures
 
-H7_LIBGLES_VERSION = 20191110
+H7_LIBGLES_VERSION = 20250217
 H7_LIBGLES_DIR = h7-v3ddriver
 H7_LIBGLES_SOURCE = h7-v3ddriver-$(H7_LIBGLES_VERSION).zip
-H7_LIBGLES_SITE = http://source.mynonpublic.com/zgemma
+H7_LIBGLES_SITE = https://source.mynonpublic.com/zgemma
 
-E4HDULTRA_LIBGLES_VERSION = 20191101
+E4HDULTRA_LIBGLES_VERSION = 20250217
 E4HDULTRA_LIBGLES_DIR = 8100s-v3ddriver
 E4HDULTRA_LIBGLES_SOURCE = 8100s-v3ddriver-$(E4HDULTRA_LIBGLES_VERSION).zip
 E4HDULTRA_LIBGLES_SITE = https://source.mynonpublic.com/ceryon
