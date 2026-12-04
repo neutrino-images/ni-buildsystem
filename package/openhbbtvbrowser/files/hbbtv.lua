@@ -1,5 +1,5 @@
 --[[
-	hbbtv.lua v1.00 - starts the HbbTV application of the current channel
+	hbbtv.lua v1.01 - starts the HbbTV application of the current channel
 
 	The application list comes from neutrino's AIT parser (zapit writes
 	/tmp/ait.txt on every zap of a channel that signals an AIT):
@@ -63,6 +63,16 @@ local function drainInput()
 	until quiet >= 3
 end
 
+-- "grabbed" once the browser has the remote (an input device open),
+-- "gone" when it does not run
+local function browserState()
+	local p = io.popen("pid=$(pidof openhbbtvbrowser) || { echo gone; exit; }; "
+		.. "ls -l /proc/$pid/fd 2>/dev/null | grep -q /dev/input/ && echo grabbed")
+	local state = p and p:read("*l")
+	if p then p:close() end
+	return state
+end
+
 local function startBrowser(ait, app)
 	if not io.open(BROWSER, "r") then
 		return showMessage("Browser " .. BROWSER .. " fehlt")
@@ -86,13 +96,23 @@ local function startBrowser(ait, app)
 	if token then
 		cmd = "HBBTV_TOKEN=" .. token .. " " .. cmd
 	end
-	-- blocks until the browser quits (MENU or POWER on the remote)
-	os.execute(cmd .. " > " .. LOG_FILE .. " 2>&1")
-	-- neutrino plays the videos of the application; stop one the browser
-	-- left behind, which also brings live TV back (no-op otherwise)
-	os.execute("wget -q -O /dev/null --post-data ''"
+	-- neutrino plays the videos of the application; once the browser has
+	-- quit (MENU or POWER on the remote), stop one it left behind, which
+	-- also brings live TV back (no-op otherwise)
+	local stop = "wget -q -O /dev/null --post-data ''"
 		.. (token and (" --header 'Authorization: Bearer " .. token .. "'") or "")
-		.. " 'http://127.0.0.1/api/v1/hbbtv/stop'")
+		.. " 'http://127.0.0.1/api/v1/hbbtv/stop'"
+	-- the browser runs on its own and the plugin returns: neutrino goes on
+	-- with its events, and the keys the browser hands it over its socket
+	-- (volume, mute) are handled as always
+	os.execute("(" .. cmd .. " > " .. LOG_FILE .. " 2>&1; " .. stop .. ") &")
+	-- until the browser has the remote (or 30 s): the keys pressed meanwhile
+	-- are the browser's, not neutrino's
+	for i = 1, 300 do
+		n:GetInput(100)
+		local state = browserState()
+		if state == "grabbed" or (state == "gone" and i > 20) then break end
+	end
 	drainInput()
 end
 

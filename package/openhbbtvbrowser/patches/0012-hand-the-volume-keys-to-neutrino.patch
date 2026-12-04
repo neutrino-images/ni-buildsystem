@@ -1,0 +1,70 @@
+From: Claude Code <noreply@anthropic.com>
+Subject: [PATCH] hand the volume keys to neutrino
+
+The browser grabs the remote, so neutrino never saw volume and mute:
+the page got them instead, and HbbTV applications leave them to the
+terminal. Send them to neutrino's event socket /tmp/neutrino.sock as an
+input event provider (as rcsim does): they go into its key queue as if
+they came from the remote, and neutrino handles them as always (step,
+volume bar, mute, HDMI-CEC, volume script). Held volume keys repeat,
+mute does not.
+---
+diff --git a/browsercontrol.cpp b/browsercontrol.cpp
+index 73352df..c681bc7 100644
+--- a/browsercontrol.cpp
++++ b/browsercontrol.cpp
+@@ -8,9 +8,39 @@
+ #include <fcntl.h>
+ #include <sys/ioctl.h>
+ #include <unistd.h>
++#include <string.h>
++#include <sys/socket.h>
++#include <sys/un.h>
+ #include <linux/dvb/version.h>
+ #include <linux/dvb/audio.h>
+ 
++// The browser grabs the remote, so neutrino sees none of its keys: hand it
++// the ones that are neutrino's over its event socket, as an input event
++// provider (src/tools/rcsim.c in neutrino), where they go into its key
++// queue as if they came from the remote. Neutrino's key codes are those of
++// linux/input.h.
++static void handToNeutrino(int key)
++{
++    struct {
++        unsigned int eventID;       // the data of the key, none
++        unsigned int initiatorID;   // INITID_GENERIC_INPUT_EVENT_PROVIDER
++        unsigned int dataSize;
++    } head = { 0, 6, sizeof(int) };
++    struct sockaddr_un addr;
++    memset(&addr, 0, sizeof(addr));
++    addr.sun_family = AF_UNIX;
++    strncpy(addr.sun_path, "/tmp/neutrino.sock", sizeof(addr.sun_path) - 1);
++
++    int fd = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
++    if (fd < 0)
++        return;
++    if (::connect(fd, reinterpret_cast<struct sockaddr *>(&addr), sizeof(addr)) < 0
++        || ::write(fd, &head, sizeof(head)) != (ssize_t) sizeof(head)
++        || ::write(fd, &key, sizeof(key)) != (ssize_t) sizeof(key))
++        qErrnoWarning("Cannot hand key %d to neutrino", key);
++    ::close(fd);
++}
++
+ RemoteController::RemoteController(const QString &device)
+     : m_muteToggle(false)
+     , m_pauseNext(true)
+@@ -106,9 +136,11 @@ void RemoteController::readKeycode()
+             case KEY_NEXT:          vk = VirtualKey::VK_NEXT; break;
+             case KEY_PREVIOUS:      vk = VirtualKey::VK_PREV; break;
+             case KEY_REWIND:        vk = VirtualKey::VK_REWIND; break;
+-            case KEY_MUTE:          vk = VirtualKey::VK_MUTE; break;
+-            case KEY_VOLUMEDOWN:    vk = VirtualKey::VK_VOLUME_DOWN; break;
+-            case KEY_VOLUMEUP:      vk = VirtualKey::VK_VOLUME_UP; break;
++            // the volume is neutrino's, as on TV (HbbTV leaves these keys
++            // to the terminal): hand them on, held keys repeat
++            case KEY_MUTE:          if (buffer[i].value == 1) handToNeutrino(KEY_MUTE); break;
++            case KEY_VOLUMEDOWN:    [[fallthrough]];
++            case KEY_VOLUMEUP:      handToNeutrino(buffer[i].code); break;
+             case KEY_INFO:          vk = VirtualKey::VK_INFO; break;
+             case KEY_TEXT:          vk = VirtualKey::VK_TELETEXT; break;
+             case KEY_SUBTITLE:      vk = VirtualKey::VK_SUBTITLE; break;
