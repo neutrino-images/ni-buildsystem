@@ -196,18 +196,19 @@ STRIP_LIBS += $(libdir)
 # directory to strip; ROOTFS_DIR by default
 STRIP_DIR ?= $(ROOTFS_DIR)
 
+# only ELF files go to strip; it only complains about the others (scripts,
+# Python sources, translations, firmware, ...)
+ELF_FILTER = support/scripts/elf-filter.sh
+
 # strip bins and libs in STRIP_DIR
 strip:
 	@test -d $(STRIP_DIR) || \
 		{ echo "STRIP_DIR $(STRIP_DIR) does not exist"; false; }
 ifneq ($(DEBUG),yes)
-	@$(call draw_line);
-	@echo "The following warnings from strip are harmless!"
-	@$(call draw_line);
 	for dir in $(STRIP_BINS); do \
 		$(INSTALL) -d $(STRIP_DIR)$${dir}; \
 		find $(STRIP_DIR)$${dir} \
-			-type f -print0 | xargs -n 128 -0 $(TARGET_STRIP) || true; \
+			-type f -print0 | $(ELF_FILTER) | xargs -n 128 -0 -r $(TARGET_STRIP) || true; \
 	done
 	for dir in $(STRIP_LIBS); do \
 		$(INSTALL) -d $(STRIP_DIR)$${dir}; \
@@ -217,7 +218,7 @@ ifneq ($(DEBUG),yes)
 				-path $(STRIP_DIR)/lib/libv3ddriver.so -o \
 				\
 				-path $(STRIP_DIR)/lib/modules \) -prune -o \
-			-type f -print0 | xargs -n 128 -0 $(TARGET_STRIP) || true; \
+			-type f -print0 | $(ELF_FILTER) | xargs -n 128 -0 -r $(TARGET_STRIP) || true; \
 	done
   ifeq ($(BOXSERIES),hd2)
 	find $(STRIP_DIR)/lib/modules/$(KERNEL_VERSION)/kernel -type f -name '*.ko' | xargs -n 1 $(TARGET_OBJCOPY) --strip-unneeded
