@@ -9,7 +9,7 @@ $(HOST_DEPS_DIR):
 
 # -----------------------------------------------------------------------------
 
-host-tools: $(BUILD_DIR) $(HOST_DIR) $(HOST_DEPS_DIR) \
+host-tools: $(BUILD_DIR) $(HOST_DIR) $(HOST_DIR_GIT) $(HOST_DEPS_DIR) \
 	host-cmake \
 	host-pkgconf \
 	$(PKG_CONFIG) \

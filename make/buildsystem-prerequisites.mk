@@ -125,7 +125,7 @@ $(SOURCE_DIR)/$(NI_STREAMRIPPER): | $(SOURCE_DIR)
 	$(CD) $(SOURCE_DIR); \
 		git clone $(NI_GITHUB)/$(@F).git
 
-ni-sources: $(SOURCE_DIR) \
+ni-sources: $(SOURCE_DIR) $(SOURCE_DIR_GIT) \
 	$(GENERIC_PC) \
 	$(SOURCE_DIR)/$(NI_DRIVERS_BIN) \
 	$(SOURCE_DIR)/$(NI_FFMPEG) \

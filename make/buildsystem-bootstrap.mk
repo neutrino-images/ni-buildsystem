@@ -36,8 +36,20 @@ ifeq ($(MAKELEVEL)-$(BS_IGNORE_BOXMODEL_CHECK),0-n)
   endif
 endif
 
+# 'git clean -fdx' leaves nested git repositories alone (only '-ffdx'
+# removes them); so make $(CROSS_BASE), $(HOST_DIR) and $(SOURCE_DIR) one
+# to keep the toolchains, the host tools and the sources. Unlike CROSS_BASE
+# and HOST_DIR, SOURCE_DIR may be set to a directory outside the buildsystem.
+# 'git clean' doesn't reach it there, and a .git in there would put all of
+# it into a repository.
+CROSS_BASE_GIT = $(CROSS_BASE)/.git
+HOST_DIR_GIT   = $(HOST_DIR)/.git
+SOURCE_DIR_GIT = $(if $(filter $(BASE_DIR)/%,$(SOURCE_DIR)),$(SOURCE_DIR)/.git)
+
 # buildsystem related
 BOOTSTRAP  = $(CROSS_DIR)
+BOOTSTRAP += $(CROSS_BASE_GIT)
+BOOTSTRAP += $(SOURCE_DIR_GIT)
 BOOTSTRAP += $(DEPS_DIR)
 BOOTSTRAP += $(BUILD_DIR)
 BOOTSTRAP += $(STAGING_DIR)
@@ -116,6 +128,16 @@ $(STAGING_DIR) \
 $(IMAGE_DIR) \
 $(UPDATE_DIR):
 	$(INSTALL) -d $(@)
+
+$(CROSS_BASE_GIT) \
+$(HOST_DIR_GIT) \
+$(SOURCE_DIR_GIT):
+	git init --quiet $(@D)
+	git -C $(@D) \
+		-c user.name=buildsystem -c user.email=buildsystem@localhost \
+		-c commit.gpgsign=false \
+		commit --quiet --allow-empty --no-verify \
+		-m "buildsystem: keeps this directory on 'git clean -fdx'"
 
 # -----------------------------------------------------------------------------
 

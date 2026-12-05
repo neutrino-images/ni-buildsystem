@@ -66,6 +66,6 @@ $(CROSSTOOL_BACKUP):
 crosstool-backup:
 	tar czvf $(CROSSTOOL_BACKUP) -C $(CROSS_DIR) .
 
-crosstool-restore: $(CROSSTOOL_BACKUP) cross-clean
+crosstool-restore: $(CROSSTOOL_BACKUP) cross-clean $(CROSS_BASE_GIT)
 	$(INSTALL) -d $(CROSS_DIR)
 	tar xzvf $(CROSSTOOL_BACKUP) -C $(CROSS_DIR)
