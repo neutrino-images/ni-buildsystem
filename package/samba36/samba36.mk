@@ -16,6 +16,15 @@ SAMBA36_DEPENDENCIES = zlib
 SAMBA36_CONF_ENV = \
 	CONFIG_SITE=$(PKG_FILES_DIR)/samba36-config.site
 
+# the old configure tests rely on implicit function declarations, which
+# are errors since gcc 14 (e.g. 'whether mkdir supports mode' turns 'no' and
+# mkdir() gets one argument); -fpermissive and -std=gnu17 keep them working.
+# Not for the coolstream toolchains, whose gcc knows neither.
+ifneq ($(BOXTYPE),coolstream)
+  SAMBA36_CONF_ENV += \
+	CFLAGS="$(TARGET_CFLAGS) -std=gnu17 -fpermissive"
+endif
+
 SAMBA36_CONF_OPTS = \
 	--datadir=/var/samba \
 	--localstatedir=/var/samba \
