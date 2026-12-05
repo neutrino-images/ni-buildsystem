@@ -9,7 +9,9 @@ SHADOW_DIR = shadow-$(SHADOW_VERSION)
 SHADOW_SOURCE = shadow-$(SHADOW_VERSION).tar.xz
 SHADOW_SITE = https://github.com/shadow-maint/shadow/releases/download/v$(SHADOW_VERSION)
 
-SHADOW_DEPENDENCIES = $(LIBXCRYPT_IF_NEEDED)
+ifeq ($(BS_PACKAGE_LIBXCRYPT),y)
+  SHADOW_DEPENDENCIES += libxcrypt
+endif
 
 SHADOW_CONF_OPTS = \
 	--prefix=$(base_prefix) \

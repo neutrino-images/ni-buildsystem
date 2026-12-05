@@ -9,7 +9,11 @@ OPENSSH_DIR = openssh-$(OPENSSH_VERSION)
 OPENSSH_SOURCE = openssh-$(OPENSSH_VERSION).tar.gz
 OPENSSH_SITE = https://artfiles.org/openbsd/OpenSSH/portable
 
-OPENSSH_DEPENDENCIES = openssl zlib $(LIBXCRYPT_IF_NEEDED)
+OPENSSH_DEPENDENCIES = openssl zlib
+
+ifeq ($(BS_PACKAGE_LIBXCRYPT),y)
+  OPENSSH_DEPENDENCIES += libxcrypt
+endif
 
 OPENSSH_CONF_ENV = \
 	ac_cv_search_dlopen=no

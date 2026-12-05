@@ -18,9 +18,5 @@ LIBXCRYPT_CONF_OPTS = \
 	--enable-shared \
 	--disable-static
 
-# for the _DEPENDENCIES of packages using crypt(); the coolstream
-# toolchains still have a libcrypt of their own
-LIBXCRYPT_IF_NEEDED = $(if $(filter $(BOXTYPE),coolstream),,libxcrypt)
-
 libxcrypt: | $(TARGET_DIR)
 	$(call autotools-package)

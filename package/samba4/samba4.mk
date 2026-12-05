@@ -25,8 +25,11 @@ SAMBA4_DEPENDENCIES = \
 	libtirpc \
 	popt \
 	readline \
-	zlib \
-	$(LIBXCRYPT_IF_NEEDED)
+	zlib
+
+ifeq ($(BS_PACKAGE_LIBXCRYPT),y)
+  SAMBA4_DEPENDENCIES += libxcrypt
+endif
 
 SAMBA4_ENV = \
 	PYTHON="$(HOST_PYTHON_BINARY)" \

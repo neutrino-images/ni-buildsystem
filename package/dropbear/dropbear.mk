@@ -9,7 +9,11 @@ DROPBEAR_DIR = dropbear-$(DROPBEAR_VERSION)
 DROPBEAR_SOURCE = dropbear-$(DROPBEAR_VERSION).tar.bz2
 DROPBEAR_SITE = http://matt.ucc.asn.au/dropbear/releases
 
-DROPBEAR_DEPENDENCIES = zlib $(LIBXCRYPT_IF_NEEDED)
+DROPBEAR_DEPENDENCIES = zlib
+
+ifeq ($(BS_PACKAGE_LIBXCRYPT),y)
+  DROPBEAR_DEPENDENCIES += libxcrypt
+endif
 
 DROPBEAR_CONF_OPTS = \
 	--disable-lastlog \

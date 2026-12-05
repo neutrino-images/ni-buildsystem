@@ -16,6 +16,15 @@ BS_PACKAGE_FFMPEG_FFPLAY ?= n
 # ffmpeg: build ffprobe (needed by yt-dlp)
 BS_PACKAGE_FFMPEG_FFPROBE ?= y
 
+# libxcrypt: crypt() for glibc 2.39 and later, which has no libcrypt
+# anymore; the coolstream toolchains still have their own. This follows
+# the toolchain, so it is not meant to be overridden in config.local.
+ifeq ($(BOXTYPE),coolstream)
+  BS_PACKAGE_LIBXCRYPT = n
+else
+  BS_PACKAGE_LIBXCRYPT = y
+endif
+
 # ncurses: build wide-character libraries
 BS_PACKAGE_NCURSES_WCHAR ?= y
 
