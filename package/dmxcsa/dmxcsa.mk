@@ -8,6 +8,7 @@
 # sources. Taken from oe-alliance-core meta-oe/recipes-kernel/dmxcsa.
 DMXCSA_VERSION = 2.0-preview3
 DMXCSA_DIR =
+DMXCSA_SOURCE = dmxcsa-$(DMXCSA_MACHINE_$(BOXMODEL))-$(KERNEL_VERSION).ko
 DMXCSA_SITE = https://github.com/oe-alliance-kernels/dmxcsa-modules/releases/download/$(DMXCSA_VERSION)
 
 # the oe-alliance machine name of each box in DMXCSA_BOXMODELS
@@ -28,20 +29,6 @@ DMXCSA_MACHINE_vuzero4k = vuzero4k
 DMXCSA_MACHINE_vuuno4k = vuuno4k
 DMXCSA_MACHINE_vuuno4kse = vuuno4kse
 DMXCSA_MACHINE_vuduo = vuduo
-
-DMXCSA_MODULE = dmxcsa-$(DMXCSA_MACHINE_$(BOXMODEL))-$(KERNEL_VERSION).ko
-
-# the release names the module the same in every version, so the downloaded
-# file carries the version (as oe-alliance does)
-DMXCSA_SOURCE = dmxcsa-$(DMXCSA_VERSION)-$(DMXCSA_MACHINE_$(BOXMODEL))-$(KERNEL_VERSION).ko
-
-define DMXCSA_DOWNLOAD
-	if [ ! -f $(DL_DIR)/$(DMXCSA_SOURCE) ]; then \
-	  curl -fsSL -o $(DL_DIR)/$(DMXCSA_SOURCE).tmp $(DMXCSA_SITE)/$(DMXCSA_MODULE) && \
-	  mv $(DL_DIR)/$(DMXCSA_SOURCE).tmp $(DL_DIR)/$(DMXCSA_SOURCE); \
-	fi
-endef
-DMXCSA_INDIVIDUAL_HOOKS += DMXCSA_DOWNLOAD
 
 # The hd5x modules are built against oe-alliance's kernel and toolchain: their
 # symbol CRCs (CONFIG_MODVERSIONS) do not match our kernel, which refuses them
@@ -70,4 +57,4 @@ endef
 DMXCSA_TARGET_FINALIZE_HOOKS += DMXCSA_LINUX_RUN_DEPMOD
 
 dmxcsa: | $(TARGET_DIR)
-	$(call individual-package,$(PKG_NO_DOWNLOAD) $(PKG_NO_EXTRACT) $(PKG_NO_PATCHES))
+	$(call individual-package,$(PKG_NO_EXTRACT) $(PKG_NO_PATCHES))
