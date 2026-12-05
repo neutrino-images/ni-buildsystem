@@ -19,9 +19,12 @@ crosstools:
 crosstool.renew: ccache-clean cross-clean
 	$(MAKE) crosstool
 
+# several box series share a toolchain; remove all toolchains first, so that
+# 'crosstools' builds each of them once and skips it for the other box series
 crosstools.renew:
 	$(foreach boxseries,$(CROSSTOOLS_BOXSERIES),\
-		$(MAKE) BOXSERIES=$(boxseries) crosstool.renew$(sep))
+		$(MAKE) BOXSERIES=$(boxseries) ccache-clean cross-clean$(sep))
+	$(MAKE) crosstools
 
 # -----------------------------------------------------------------------------
 
