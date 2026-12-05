@@ -98,6 +98,9 @@ ifneq ($(BOXSERIES),)
   endif
 
 # assign by given BOXFAMILY
+# Each BOXFAMILY picks one default BOXMODEL. bcm7252s and bcm7444s even
+# span several BOXSERIES, i.e. different kernels and toolchains; set
+# BOXMODEL instead to get any other box.
 else ifneq ($(BOXFAMILY),)
   ifeq ($(BOXFAMILY),nevis)
     BOXTYPE = coolstream
@@ -119,6 +122,7 @@ else ifneq ($(BOXFAMILY),)
     BOXTYPE = armbox
     BOXSERIES = hd5x
     BOXMODEL = e4hdultra
+    BOXFAMILY_AMBIGUOUS = e4hdultra protek4k vuuno4k vuuno4kse
   else ifeq ($(BOXFAMILY),hi3798mv200)
     BOXTYPE = armbox
     BOXSERIES = hd6x
@@ -135,6 +139,7 @@ else ifneq ($(BOXFAMILY),)
     BOXTYPE = armbox
     BOXSERIES = vuultimo4k
     BOXMODEL = vuultimo4k
+    BOXFAMILY_AMBIGUOUS = vuduo4kse vuultimo4k
   else ifeq ($(BOXFAMILY),bcm72604)
     BOXTYPE = armbox
     BOXSERIES = vuzero4k
@@ -145,6 +150,11 @@ else ifneq ($(BOXFAMILY),)
     BOXMODEL = vuduo
   else
     $(error BOXFAMILY '$(BOXFAMILY)' not supported)
+  endif
+  ifneq ($(BOXFAMILY_AMBIGUOUS),)
+    ifeq ($(MAKELEVEL),0)
+      $(info BOXFAMILY $(BOXFAMILY) covers $(BOXFAMILY_AMBIGUOUS); using BOXMODEL $(BOXMODEL), set BOXMODEL to choose another)
+    endif
   endif
 
 # assign by given BOXMODEL
