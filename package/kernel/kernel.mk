@@ -74,6 +74,10 @@ VUPLUS_3_9_PATCH = \
 	vuplus/3_9_kernel-add-support-for-gcc11.patch \
 	vuplus/3_9_kernel-add-support-for-gcc12.patch \
 	vuplus/3_9_kernel-add-support-for-gcc13.patch \
+	vuplus/3_9_kernel-add-support-for-gcc14.patch \
+	vuplus/3_9_kernel-add-support-for-gcc15.patch \
+	vuplus/3_9_kernel-add-support-for-gcc16.patch \
+	vuplus/3_9_kernel-use-the-gnu89-standard-explicitly.patch \
 	vuplus/3_9_linux-3.9-gcc-4.9.3-build-error-fixed.patch \
 	vuplus/3_9_linux-sata_bcm.patch \
 	vuplus/3_9_mxl5007t-add-no_probe-and-no_reset-parameters.patch \
@@ -101,6 +105,10 @@ VUPLUS_3_14_PATCH = \
 	vuplus/3_14_kernel-add-support-for-gcc11.patch \
 	vuplus/3_14_kernel-add-support-for-gcc12.patch \
 	vuplus/3_14_kernel-add-support-for-gcc13.patch \
+	vuplus/3_14_kernel-add-support-for-gcc14.patch \
+	vuplus/3_14_kernel-add-support-for-gcc15.patch \
+	vuplus/3_14_kernel-add-support-for-gcc16.patch \
+	vuplus/3_14_kernel-use-the-gnu89-standard-explicitly.patch \
 	vuplus/3_14_fix-linker-issue-undefined-reference.patch \
 	vuplus/3_14_0001-Support-TBS-USB-drivers.patch \
 	vuplus/3_14_0001-STV-Add-PLS-support.patch \
@@ -154,6 +162,9 @@ VUPLUS_4_1_PATCH = \
 	vuplus/4_1_kernel-add-support-for-gcc11.patch \
 	vuplus/4_1_kernel-add-support-for-gcc12.patch \
 	vuplus/4_1_kernel-add-support-for-gcc13.patch \
+	vuplus/4_1_kernel-add-support-for-gcc14.patch \
+	vuplus/4_1_kernel-add-support-for-gcc15.patch \
+	vuplus/4_1_kernel-add-support-for-gcc16.patch \
 	vuplus/4_1_0001-Support-TBS-USB-drivers-for-4.1-kernel.patch \
 	vuplus/4_1_0001-TBS-fixes-for-4.1-kernel.patch \
 	vuplus/4_1_0001-STV-Add-PLS-support.patch \
