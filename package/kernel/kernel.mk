@@ -18,7 +18,8 @@ GFUTURES_4_10_PATCH = \
 	gfutures/4_10_blacklist_mmc0.patch \
 	gfutures/4_10_dvbs2x.patch \
 	gfutures/4_10_reserve_dvb_adapter_0.patch \
-	gfutures/4_10_t230c2.patch
+	gfutures/4_10_t230c2.patch \
+	binutils/fix-binutils-2.41-v5-piggy-head-procv7.patch
 
 GFUTURES_4_10_PATCH += \
 	gfutures/linux-4.10.12-dvb-core-section-callback-uaf-guard.patch
@@ -35,7 +36,8 @@ GFUTURES_4_4_PATCH = \
 	gfutures/0007-dvb-mn88472-staging.patch \
 	gfutures/0008-HauppaugeWinTV-dualHD.patch \
 	gfutures/0012-move-default-dialect-to-SMB3.patch \
-	gfutures/0016-mn88472_reset_stream_ID_reg_if_no_PLP_given.patch
+	gfutures/0016-mn88472_reset_stream_ID_reg_if_no_PLP_given.patch \
+	binutils/fix-binutils-2.41-v3-head-piggy-gzip-procv7.patch
 
 GFUTURES_4_4_PATCH += \
 	gfutures/linux-4.4.176-dvb-core-section-callback-uaf-guard.patch
@@ -85,7 +87,8 @@ VUPLUS_3_9_PATCH = \
 	vuplus/3_9_rtl8187se-fix-warnings.patch \
 	vuplus/3_9_rtl8712-fix-warnings.patch \
 	vuplus/3_9_tda18271-advertise-supported-delsys.patch \
-	vuplus/3_9_test.patch
+	vuplus/3_9_test.patch \
+	binutils/fix-binutils-2.41-v1-piggy-gzip.patch
 
 # arm vusolo4k/vuultimo4k/vuuno4k
 VUPLUS_3_14_PATCH = \
@@ -124,7 +127,8 @@ VUPLUS_3_14_PATCH = \
 	vuplus/3_14_0004-log2-give-up-on-gcc-constant-optimizations.patch \
 	vuplus/3_14_0005-uaccess-dont-mark-register-as-const.patch \
 	vuplus/3_14_0006-makefile-disable-warnings.patch \
-	vuplus/3_14_linux_dvb_adapter.patch
+	vuplus/3_14_linux_dvb_adapter.patch \
+	binutils/fix-binutils-2.41-v1-piggy-gzip.patch
 
 # arm vuduo4k/vuduo4kse/vuzero4k/vuuno4kse
 VUPLUS_4_1_PATCH = \
@@ -207,10 +211,12 @@ VUSOLO4K_PATCH = \
 	vuplus/3_14_fix_mmc_3.14.28-1.10.patch
 
 VUDUO4K_PATCH = \
-	$(VUPLUS_4_1_PATCH)
+	$(VUPLUS_4_1_PATCH) \
+	binutils/fix-binutils-2.41-v1-piggy-gzip.patch
 
 VUDUO4KSE_PATCH = \
-	$(VUPLUS_4_1_PATCH)
+	$(VUPLUS_4_1_PATCH) \
+	binutils/fix-binutils-2.41-v1-piggy-gzip.patch
 
 VUULTIMO4K_PATCH = \
 	$(VUPLUS_3_14_PATCH) \
@@ -220,7 +226,8 @@ VUULTIMO4K_PATCH = \
 VUZERO4K_PATCH = \
 	$(VUPLUS_4_1_PATCH) \
 	vuplus/4_1_bcmgenet-recovery-fix.patch \
-	vuplus/4_1_linux_rpmb_not_alloc.patch
+	vuplus/4_1_linux_rpmb_not_alloc.patch \
+	binutils/fix-binutils-2.41-v2-piggy-gzip-xzkern.patch
 
 VUUNO4K_PATCH = \
 	$(VUPLUS_3_14_PATCH) \
@@ -230,7 +237,8 @@ VUUNO4K_PATCH = \
 VUUNO4KSE_PATCH = \
 	$(VUPLUS_4_1_PATCH) \
 	vuplus/4_1_bcmgenet-recovery-fix.patch \
-	vuplus/4_1_linux_rpmb_not_alloc.patch
+	vuplus/4_1_linux_rpmb_not_alloc.patch \
+	binutils/fix-binutils-2.41-v2-piggy-gzip-xzkern.patch
 
 VUDUO_PATCH = \
 	$(VUPLUS_3_9_PATCH)
