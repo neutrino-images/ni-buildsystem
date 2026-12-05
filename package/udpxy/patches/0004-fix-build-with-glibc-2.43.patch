@@ -1,0 +1,22 @@
+Fix build with glibc 2.43 and later
+
+Since glibc 2.43, strstr() returns 'const char *' for a 'const char *'
+argument; with -Werror the assignment to 'char *p' breaks the build.
+p is only read, so make it 'const char *'.
+
+Upstream: https://github.com/pcherenkov/udpxy/commit/7ae47cd
+          https://github.com/pcherenkov/udpxy/commit/31d4bcf
+
+diff --git a/chipmunk/rparse.c b/chipmunk/rparse.c
+index 8cbdda5..6821bf9 100644
+--- a/chipmunk/rparse.c
++++ b/chipmunk/rparse.c
+@@ -50,7 +50,7 @@ get_request( const char* src, size_t srclen,
+              char* request, size_t* rqlen )
+ {
+     const char HEAD[] = "GET /";
+-    char* p = NULL;
++    const char* p = NULL;
+     const char* EOD = src + srclen - 1;
+     size_t n = 0;
+     const char SPACE[] = " ";
