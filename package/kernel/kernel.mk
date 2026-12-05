@@ -77,7 +77,6 @@ VUPLUS_3_9_PATCH = \
 	vuplus/3_9_kernel-add-support-for-gcc14.patch \
 	vuplus/3_9_kernel-add-support-for-gcc15.patch \
 	vuplus/3_9_kernel-add-support-for-gcc16.patch \
-	vuplus/3_9_kernel-use-the-gnu89-standard-explicitly.patch \
 	vuplus/3_9_linux-3.9-gcc-4.9.3-build-error-fixed.patch \
 	vuplus/3_9_linux-sata_bcm.patch \
 	vuplus/3_9_mxl5007t-add-no_probe-and-no_reset-parameters.patch \
@@ -108,7 +107,6 @@ VUPLUS_3_14_PATCH = \
 	vuplus/3_14_kernel-add-support-for-gcc14.patch \
 	vuplus/3_14_kernel-add-support-for-gcc15.patch \
 	vuplus/3_14_kernel-add-support-for-gcc16.patch \
-	vuplus/3_14_kernel-use-the-gnu89-standard-explicitly.patch \
 	vuplus/3_14_fix-linker-issue-undefined-reference.patch \
 	vuplus/3_14_0001-Support-TBS-USB-drivers.patch \
 	vuplus/3_14_0001-STV-Add-PLS-support.patch \
@@ -244,12 +242,41 @@ define LINUX_FIX_YYLLOC
 	$(Q)$(SED) 's/^YYLTYPE yylloc;/extern YYLTYPE yylloc;/' $(BUILD_DIR)/$(KERNEL_DIR)/scripts/dtc/dtc-lexer.lex.c_shipped
 endef
 
+# fixes for new compilers and binutils, as kernel-fixups.bbclass of oe-alliance
+define LINUX_FIXUPS
+	$(SHELL) $(PKG_FILES_DIR)/kernel-fixups.sh $(BUILD_DIR)/$(KERNEL_DIR)
+endef
+
 # -----------------------------------------------------------------------------
 
 LINUX_KERNEL_MAKE_VARS = \
 	$(KERNEL_MAKE_VARS) \
 	INSTALL_MOD_PATH=$(KERNEL_MODULES_DIR) \
 	INSTALL_HDR_PATH=$(KERNEL_HEADERS_DIR)
+
+# compiler flags as in the linux-* recipes of oe-alliance, for gcc 16; with
+# -fgnu89-inline for 3.9 and 3.14 in addition, where 'extern inline' still
+# means gnu89 inline (later kernels mark their inline as gnu_inline)
+ifeq ($(KERNEL_VERSION),4.10.12)
+LINUX_KERNEL_MAKE_VARS += \
+	EXTRA_CFLAGS="-std=gnu17 -Wno-attribute-alias"
+else ifeq ($(KERNEL_VERSION),$(filter $(KERNEL_VERSION),4.4.176 4.1.45-1.17 4.1.20-1.9))
+LINUX_KERNEL_MAKE_VARS += \
+	EXTRA_CFLAGS=-Wno-attribute-alias
+else ifeq ($(KERNEL_VERSION),$(filter $(KERNEL_VERSION),3.14.28-1.8 3.14.28-1.12 3.9.6))
+LINUX_KERNEL_MAKE_VARS += \
+	KCFLAGS="-std=gnu17 -fgnu89-inline \
+		-Wno-error=incompatible-pointer-types \
+		-Wno-error=address-of-packed-member \
+		-Wno-error=unused-result \
+		-Wno-error=format-overflow \
+		-Wno-error=stringop-overflow \
+		-Wno-error=unused-variable \
+		-Wno-error=int-conversion \
+		-Wno-error=array-parameter \
+		-Wno-error=unused-function \
+		-Wno-error=stringop-overread"
+endif
 
 kernel.do_checkout: $(SOURCE_DIR)/$(NI_LINUX_KERNEL)
 	$(CD) $(SOURCE_DIR)/$(NI_LINUX_KERNEL); \
@@ -279,6 +306,9 @@ kernel.do_prepare_git:
 kernel.do_prepare_tar:
 	$(call PREPARE)
 	$(LINUX_FIX_YYLLOC)
+ifneq ($(BOXTYPE),coolstream)
+	$(LINUX_FIXUPS)
+endif
 
 kernel.do_compile: kernel.do_prepare
 	$(MAKE) -C $(BUILD_DIR)/$(KERNEL_DIR) $(LINUX_KERNEL_MAKE_VARS) modules $(KERNEL_MAKE_TARGETS)
