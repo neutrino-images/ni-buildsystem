@@ -67,7 +67,6 @@ VUPLUS_3_9_PATCH = \
 	vuplus/3_9_fix_fuse_for_linux_mips_3-9.patch \
 	vuplus/3_9_genksyms_fix_typeof_handling.patch \
 	vuplus/3_9_it913x-switch-off-PID-filter-by-default.patch \
-	vuplus/3_9_kernel-add-support-for-gcc16.patch \
 	vuplus/3_9_linux-3.9-gcc-4.9.3-build-error-fixed.patch \
 	vuplus/3_9_linux-sata_bcm.patch \
 	vuplus/3_9_mxl5007t-add-no_probe-and-no_reset-parameters.patch \
@@ -77,7 +76,8 @@ VUPLUS_3_9_PATCH = \
 	vuplus/3_9_rtl8712-fix-warnings.patch \
 	vuplus/3_9_tda18271-advertise-supported-delsys.patch \
 	vuplus/3_9_test.patch \
-	binutils/fix-binutils-2.41-v1-piggy-gzip.patch
+	binutils/fix-binutils-2.41-v1-piggy-gzip.patch \
+	gcc/fix-gcc-header.patch
 
 # arm vusolo4k/vuultimo4k/vuuno4k
 VUPLUS_3_14_PATCH = \
@@ -88,7 +88,6 @@ VUPLUS_3_14_PATCH = \
 	vuplus/3_14_rt2800usb_fix_warn_tx_status_timeout_to_dbg.patch \
 	vuplus/3_14_usb_core_hub_msleep.patch \
 	vuplus/3_14_rtl8712_fix_build_error.patch \
-	vuplus/3_14_kernel-add-support-for-gcc16.patch \
 	vuplus/3_14_fix-linker-issue-undefined-reference.patch \
 	vuplus/3_14_0001-Support-TBS-USB-drivers.patch \
 	vuplus/3_14_0001-STV-Add-PLS-support.patch \
@@ -107,7 +106,8 @@ VUPLUS_3_14_PATCH = \
 	vuplus/3_14_0005-uaccess-dont-mark-register-as-const.patch \
 	vuplus/3_14_0006-makefile-disable-warnings.patch \
 	vuplus/3_14_linux_dvb_adapter.patch \
-	binutils/fix-binutils-2.41-v1-piggy-gzip.patch
+	binutils/fix-binutils-2.41-v1-piggy-gzip.patch \
+	gcc/fix-gcc-header.patch
 
 # arm vuduo4k/vuduo4kse/vuzero4k/vuuno4kse
 VUPLUS_4_1_PATCH = \
@@ -135,7 +135,6 @@ VUPLUS_4_1_PATCH = \
 	vuplus/4_1_0016-mn88472-fix-typo.patch \
 	vuplus/4_1_0017-mn88472-finalize-driver.patch \
 	vuplus/4_1_0001-dvb-usb-fix-a867.patch \
-	vuplus/4_1_kernel-add-support-for-gcc16.patch \
 	vuplus/4_1_0001-Support-TBS-USB-drivers-for-4.1-kernel.patch \
 	vuplus/4_1_0001-TBS-fixes-for-4.1-kernel.patch \
 	vuplus/4_1_0001-STV-Add-PLS-support.patch \
@@ -143,7 +142,8 @@ VUPLUS_4_1_PATCH = \
 	vuplus/4_1_blindscan2.patch \
 	vuplus/4_1_0001-stv090x-optimized-TS-sync-control.patch \
 	vuplus/4_1_0002-log2-give-up-on-gcc-constant-optimizations.patch \
-	vuplus/4_1_0003-uaccess-dont-mark-register-as-const.patch
+	vuplus/4_1_0003-uaccess-dont-mark-register-as-const.patch \
+	gcc/fix-gcc-header.patch
 
 # -----------------------------------------------------------------------------
 
