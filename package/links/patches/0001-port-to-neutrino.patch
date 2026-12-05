@@ -1276,12 +1276,13 @@
  		FD_CLR(fd, &w_read);
  		FD_CLR(fd, &x_read);
  	}
-@@ -953,9 +958,14 @@
+@@ -953,9 +958,15 @@
  }
  
  int terminate_loop = 0;
-+void kbd_remoteControl();
-+void rc_mouse_event();
++void kbd_remoteControl(void);
++int rc_mouse_init(void);
++void rc_mouse_event(void);
 +#include "rcinput.h"
  
  void select_loop(void (*init)(void))
@@ -1291,7 +1292,7 @@
  #if !defined(USE_LIBEVENT) || !defined(USE_POLL)
  	restrict_fds();
  #endif
-@@ -1011,6 +1021,15 @@
+@@ -1011,6 +1022,15 @@
  		nopr();
  	} else
  #endif
