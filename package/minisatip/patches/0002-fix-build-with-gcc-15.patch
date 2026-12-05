@@ -1,0 +1,62 @@
+Fix build with gcc 15 and later
+
+The ca_close_ca hook is declared without parameters, which means
+(void) in C23, but tables_destroy() calls it with an argument.
+dvbca_close() takes no argument, so declare the hook as (void), call
+it without one, and give ddci its own (void) hook instead of reusing
+the adapter close function ddci_close().
+
+Upstream removed the hook in 2.x (7b5d373).
+
+--- a/src/tables.h
++++ b/src/tables.h
+@@ -18,7 +18,7 @@
+ typedef int (*ca_pmt_action)(adapter *ad, SPMT *pmt);
+ typedef int (*ca_pid_action)(adapter *ad, SPMT *pmt, int pid);
+ typedef int (*ca_device_action)(adapter *ad);
+-typedef int (*ca_close_action)();
++typedef int (*ca_close_action)(void);
+ 
+ typedef struct struct_CA_op {
+     ca_pid_action ca_add_pid, ca_del_pid;
+--- a/src/tables.c
++++ b/src/tables.c
+@@ -387,7 +387,7 @@
+     int i;
+     for (i = 0; i < nca; i++) {
+         if (ca[i].enabled && ca[i].op->ca_close_ca)
+-            ca[i].op->ca_close_ca(&ca[i]);
++            ca[i].op->ca_close_ca();
+     }
+     return 0;
+ }
+--- a/src/ca.c
++++ b/src/ca.c
+@@ -2889,7 +2889,7 @@
+     return 1;
+ }
+ 
+-int dvbca_close() {
++int dvbca_close(void) {
+     int i;
+     for (i = 0; i < MAX_ADAPTERS; i++)
+         if (ca_devices[i] && ca_devices[i]->enabled) {
+--- a/src/ddci.c
++++ b/src/ddci.c
+@@ -260,6 +260,7 @@
+ }
+ 
+ int ddci_close(adapter *a) { return 0; }
++int ddci_close_ca(void) { return 0; }
+ 
+ // return 0 if
+ int create_channel_for_pmt(Sddci_channel *c, SPMT *pmt) {
+@@ -1001,7 +1002,7 @@
+     ddci.ca_close_dev = ddci_close_dev;
+     ddci.ca_add_pmt = ddci_process_pmt;
+     ddci.ca_del_pmt = ddci_del_pmt;
+-    ddci.ca_close_ca = ddci_close;
++    ddci.ca_close_ca = ddci_close_ca;
+     ddci.ca_ts = ddci_ts;
+ 
+     ddci_id = add_ca(&ddci, 0xFFFFFFFF);
