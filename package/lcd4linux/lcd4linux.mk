@@ -17,9 +17,10 @@ ifeq ($(BOXMODEL),$(filter $(BOXMODEL),vuduo4k vuduo4kse vusolo4k vuultimo4k vuu
   LCD4LINUX_DRIVERS += ,VUPLUS4K
 endif
 
-# old-style function declarations; gcc 15+ default to C23, where () means (void)
+# old-style function declarations; gcc 15+ default to C23, where () means (void);
+# gnu11, as the gcc 4.9 and 6.3 of the coolstream toolchains know no gnu17
 LCD4LINUX_CONF_ENV = \
-	CFLAGS="$(TARGET_CFLAGS) -std=gnu17"
+	CFLAGS="$(TARGET_CFLAGS) -std=gnu11"
 
 LCD4LINUX_CONF_OPTS = \
 	--with-ncurses=$(TARGET_libdir) \
