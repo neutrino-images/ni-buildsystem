@@ -87,6 +87,10 @@ ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd2 hd5x hd6x vusolo4k vuduo4k vuduo4ks
 	$(MAKE) gdb
   endif
 endif
+# see BS_PACKAGE_DMXCSA in package/pkg-configuration.mk
+ifeq ($(NI_DMXCSA),y)
+	$(MAKE) dmxcsa
+endif
 	$(MAKE) autofs
 	$(MAKE) sysconfdir
 	$(MAKE) init-scripts

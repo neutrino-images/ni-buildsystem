@@ -72,6 +72,11 @@ MAINTAINER = $(shell whoami)
 # requires OSCam; only for armbox/mipsbox, not coolstream
 #BS_PACKAGE_NEUTRINO_SOFTCSA = y
 
+# dmxcsa kernel module descrambles CSA-ALT instead of SoftCSA
+# prebuilt module (oe-alliance) for the hd5x, hd6x and Vu+ boxes;
+# turns BS_PACKAGE_NEUTRINO_SOFTCSA off on these boxes
+#BS_PACKAGE_DMXCSA = n
+
 # The four below default to n on a box short of flash, to y everywhere else
 
 # Neutrino ships the Swagger UI docs page (~426 kB)
