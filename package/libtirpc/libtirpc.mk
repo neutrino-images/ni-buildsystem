@@ -4,13 +4,16 @@
 #
 ################################################################################
 
-LIBTIRPC_VERSION = 1.3.3
+LIBTIRPC_VERSION = 1.3.8
 LIBTIRPC_DIR = libtirpc-$(LIBTIRPC_VERSION)
 LIBTIRPC_SOURCE = libtirpc-$(LIBTIRPC_VERSION).tar.bz2
 LIBTIRPC_SITE = https://sourceforge.net/projects/libtirpc/files/libtirpc/$(LIBTIRPC_VERSION)
 
+# --enable-rpcdb: the rpcdb functions (getrpcbyname() etc.) are optional
+# since 1.3.7; nfs-utils and rpcbind need them
 LIBTIRPC_CONF_OPTS = \
 	--disable-gssapi \
+	--enable-rpcdb \
 	--without-openldap
 
 ifeq ($(BOXSERIES),hd1)
@@ -26,7 +29,8 @@ libtirpc: | $(TARGET_DIR)
 # -----------------------------------------------------------------------------
 
 HOST_LIBTIRPC_CONF_OPTS = \
-	--disable-gssapi
+	--disable-gssapi \
+	--enable-rpcdb
 
 host-libtirpc: | $(HOST_DIR)
 	$(call host-autotools-package)
