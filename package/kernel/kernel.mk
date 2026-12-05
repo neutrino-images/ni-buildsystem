@@ -67,17 +67,6 @@ VUPLUS_3_9_PATCH = \
 	vuplus/3_9_fix_fuse_for_linux_mips_3-9.patch \
 	vuplus/3_9_genksyms_fix_typeof_handling.patch \
 	vuplus/3_9_it913x-switch-off-PID-filter-by-default.patch \
-	vuplus/3_9_kernel-add-support-for-gcc5.patch \
-	vuplus/3_9_kernel-add-support-for-gcc6.patch \
-	vuplus/3_9_kernel-add-support-for-gcc7.patch \
-	vuplus/3_9_kernel-add-support-for-gcc8.patch \
-	vuplus/3_9_kernel-add-support-for-gcc9.patch \
-	vuplus/3_9_kernel-add-support-for-gcc10.patch \
-	vuplus/3_9_kernel-add-support-for-gcc11.patch \
-	vuplus/3_9_kernel-add-support-for-gcc12.patch \
-	vuplus/3_9_kernel-add-support-for-gcc13.patch \
-	vuplus/3_9_kernel-add-support-for-gcc14.patch \
-	vuplus/3_9_kernel-add-support-for-gcc15.patch \
 	vuplus/3_9_kernel-add-support-for-gcc16.patch \
 	vuplus/3_9_linux-3.9-gcc-4.9.3-build-error-fixed.patch \
 	vuplus/3_9_linux-sata_bcm.patch \
@@ -99,16 +88,6 @@ VUPLUS_3_14_PATCH = \
 	vuplus/3_14_rt2800usb_fix_warn_tx_status_timeout_to_dbg.patch \
 	vuplus/3_14_usb_core_hub_msleep.patch \
 	vuplus/3_14_rtl8712_fix_build_error.patch \
-	vuplus/3_14_kernel-add-support-for-gcc6.patch \
-	vuplus/3_14_kernel-add-support-for-gcc7.patch \
-	vuplus/3_14_kernel-add-support-for-gcc8.patch \
-	vuplus/3_14_kernel-add-support-for-gcc9.patch \
-	vuplus/3_14_kernel-add-support-for-gcc10.patch \
-	vuplus/3_14_kernel-add-support-for-gcc11.patch \
-	vuplus/3_14_kernel-add-support-for-gcc12.patch \
-	vuplus/3_14_kernel-add-support-for-gcc13.patch \
-	vuplus/3_14_kernel-add-support-for-gcc14.patch \
-	vuplus/3_14_kernel-add-support-for-gcc15.patch \
 	vuplus/3_14_kernel-add-support-for-gcc16.patch \
 	vuplus/3_14_fix-linker-issue-undefined-reference.patch \
 	vuplus/3_14_0001-Support-TBS-USB-drivers.patch \
@@ -156,16 +135,6 @@ VUPLUS_4_1_PATCH = \
 	vuplus/4_1_0016-mn88472-fix-typo.patch \
 	vuplus/4_1_0017-mn88472-finalize-driver.patch \
 	vuplus/4_1_0001-dvb-usb-fix-a867.patch \
-	vuplus/4_1_kernel-add-support-for-gcc6.patch \
-	vuplus/4_1_kernel-add-support-for-gcc7.patch \
-	vuplus/4_1_kernel-add-support-for-gcc8.patch \
-	vuplus/4_1_kernel-add-support-for-gcc9.patch \
-	vuplus/4_1_kernel-add-support-for-gcc10.patch \
-	vuplus/4_1_kernel-add-support-for-gcc11.patch \
-	vuplus/4_1_kernel-add-support-for-gcc12.patch \
-	vuplus/4_1_kernel-add-support-for-gcc13.patch \
-	vuplus/4_1_kernel-add-support-for-gcc14.patch \
-	vuplus/4_1_kernel-add-support-for-gcc15.patch \
 	vuplus/4_1_kernel-add-support-for-gcc16.patch \
 	vuplus/4_1_0001-Support-TBS-USB-drivers-for-4.1-kernel.patch \
 	vuplus/4_1_0001-TBS-fixes-for-4.1-kernel.patch \
