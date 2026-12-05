@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-COREUTILS_VERSION = $(if $(filter $(BOXTYPE),coolstream),9.2,9.9)
+COREUTILS_VERSION = $(if $(filter $(BOXTYPE),coolstream),9.2,9.12)
 COREUTILS_DIR = coreutils-$(COREUTILS_VERSION)
 COREUTILS_SOURCE = coreutils-$(COREUTILS_VERSION).tar.xz
 COREUTILS_SITE = $(GNU_MIRROR)/coreutils
