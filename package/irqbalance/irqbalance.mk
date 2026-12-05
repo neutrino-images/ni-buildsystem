@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-IRQBALANCE_VERSION = 1.9.0
+IRQBALANCE_VERSION = 1.9.5
 IRQBALANCE_DIR = irqbalance-$(IRQBALANCE_VERSION)
 IRQBALANCE_SOURCE = irqbalance-$(IRQBALANCE_VERSION).tar.gz
 IRQBALANCE_SITE = $(call github,irqbalance,irqbalance,v$(IRQBALANCE_VERSION))
@@ -18,6 +18,7 @@ endef
 IRQBALANCE_PRE_CONFIGURE_HOOKS += IRQBALANCE_AUTOGEN_SH
 
 IRQBALANCE_CONF_OPTS = \
+	--with-pkgconfdir=$(sysconfdir)/default \
 	--with-irqbalance-ui
 
 define IRQBALANCE_INSTALL_INIT_SYSV
