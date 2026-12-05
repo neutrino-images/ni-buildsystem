@@ -69,3 +69,18 @@ crosstool-backup:
 crosstool-restore: $(CROSSTOOL_BACKUP) cross-clean $(CROSS_BASE_GIT)
 	$(INSTALL) -d $(CROSS_DIR)
 	tar xzvf $(CROSSTOOL_BACKUP) -C $(CROSS_DIR)
+	touch $(CROSSTOOL_NG_STAMP)
+
+# restore the backup, if it exists and is newer than the toolchain
+crosstool-restore.if-newer:
+	@if [ ! -e $(CROSSTOOL_BACKUP) ]; then \
+		echo "$(BOXSERIES): no $(notdir $(CROSSTOOL_BACKUP)), skipped"; \
+	elif [ $(CROSSTOOL_BACKUP) -nt $(CROSSTOOL_NG_STAMP) ]; then \
+		$(MAKE) crosstool-restore; \
+	fi
+
+# restore all existing backups; box series sharing a toolchain (see
+# crosstools.list) share the backup too, it's restored only once
+crosstools-restore:
+	$(foreach boxseries,$(CROSSTOOLS_BOXSERIES),\
+		$(MAKE) BOXSERIES=$(boxseries) crosstool-restore.if-newer$(sep))
