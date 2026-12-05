@@ -1,0 +1,25 @@
+From 7178fe0fc5c0ce04d1b61197fdcd7b9799817bae Mon Sep 17 00:00:00 2001
+From: vanhofen <vanhofen@gmx.de>
+Date: Thu, 3 Dec 2026 20:47:27 +0100
+Subject: [PATCH] fix callback signature for libupnp 1.18
+
+libupnp 1.18 declares the event argument of Upnp_FunPtr as 'void *'
+again (1.14: 'const void *'); gcc 14 and later reject the mismatch
+with -Werror=incompatible-pointer-types.
+---
+ src/ushare.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/ushare.c b/src/ushare.c
+index 92e2345..4627cd7 100644
+--- a/src/ushare.c
++++ b/src/ushare.c
+@@ -244,7 +244,7 @@ handle_action_request (UpnpActionRequest *request)
+ }
+ 
+ static int
+-device_callback_event_handler (Upnp_EventType type, const void *event,
++device_callback_event_handler (Upnp_EventType type, void *event,
+                                void *cookie __attribute__((unused)))
+ {
+   switch (type)
