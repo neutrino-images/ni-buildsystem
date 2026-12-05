@@ -26,6 +26,17 @@ crosstools.renew:
 		$(MAKE) BOXSERIES=$(boxseries) ccache-clean cross-clean$(sep))
 	$(MAKE) crosstools
 
+# A toolchain is defined by TARGET_ARCH, TARGET_OS and KERNEL_VERSION (see
+# CROSS_DIR); list which BOXSERIES share one.
+crosstool.show:
+	@echo "$(notdir $(CROSS_DIR)) $(BOXSERIES)"
+
+crosstools.list:
+	@( $(foreach boxseries,$(CROSSTOOLS_BOXSERIES),\
+		$(MAKE) -s --no-print-directory BOXSERIES=$(boxseries) crosstool.show;) ) \
+	| awk '!($$1 in s) {o[n++] = $$1} {s[$$1] = s[$$1] " " $$2} \
+		END {for (i = 0; i < n; i++) printf "%-24s%s\n", o[i], s[o[i]]}'
+
 # -----------------------------------------------------------------------------
 
 CROSSTOOLS_UPGRADECONFIG_BOXTYPES = \
