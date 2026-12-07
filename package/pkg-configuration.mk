@@ -85,6 +85,12 @@ NI_OPKG_BOXSERIES = \
 
 NI_OPKG = $(if $(filter $(BOXSERIES),$(NI_OPKG_BOXSERIES)),y,n)
 
+# opkg: the feed of the .ipk add-ons; the image looks in
+# <url>/<abi>/<box model>, <abi> from the toolchain, e.g. gcc16.2.0-glibc2.44
+# ('make ipk-feed' in package/pkg-ipk.mk,
+# rootfs-opkg-feed in make/target-rootfs.mk); empty for no feed
+BS_PACKAGE_OPKG_FEED_URL ?= http://neutrino-images.de/neutrino-images/ipk
+
 # boxes with no room in the root filesystem for the web interface extras
 NI_SHORT_OF_FLASH = nevis
 

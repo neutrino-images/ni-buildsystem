@@ -114,7 +114,7 @@ endif
 
 # -----------------------------------------------------------------------------
 
-rootfs: target-finish $(ROOTFS_DIR) rootfs-cleanup rootfs-strip rootfs-opkg-status
+rootfs: target-finish $(ROOTFS_DIR) rootfs-cleanup rootfs-strip rootfs-opkg-status rootfs-opkg-feed
 ifeq ($(BOXTYPE),coolstream)
 	$(MAKE) rootfs-tarball
 endif
@@ -184,6 +184,21 @@ rootfs-opkg-status: $(ROOTFS_DIR)
 	touch $(dir $(ROOTFS_OPKG_STATUS))info/ni-image.list
 	@$(call MESSAGE,"ni-image provides $$(awk -v RS= '/^Package: ni-image\n/' $(ROOTFS_OPKG_STATUS) \
 		| sed -n 's/^Provides: //p' | tr ',' '\n' | grep -c .) entries")
+
+# -----------------------------------------------------------------------------
+
+# the feed of the .ipk add-ons for the ABI level of this image, in an image
+# with opkg; written here and not with opkg, which is not built again when
+# the toolchain changes
+rootfs-opkg-feed: $(ROOTFS_DIR)
+ifneq ($(BS_PACKAGE_OPKG_FEED_URL),)
+	if [ -d $(ROOTFS_DIR)$(sysconfdir)/opkg ]; then \
+		test -n "$(IPK_ABI)" || \
+			{ echo "cannot tell the gcc and glibc version of $(TARGET_CC)"; exit 1; }; \
+		echo "src/gz ni-addons $(BS_PACKAGE_OPKG_FEED_URL)/$(IPK_SUBDIR)" \
+			> $(ROOTFS_DIR)$(sysconfdir)/opkg/ni-addons.conf; \
+	fi
+endif
 
 # -----------------------------------------------------------------------------
 
@@ -272,5 +287,6 @@ PHONY += $(ROOTFS_DIR)
 PHONY += rootfs-cleanup
 PHONY += rootfs-strip
 PHONY += rootfs-opkg-status
+PHONY += rootfs-opkg-feed
 
 PHONY += strip
