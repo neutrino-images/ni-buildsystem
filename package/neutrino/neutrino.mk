@@ -158,6 +158,21 @@ ifeq ($(BS_PACKAGE_NEUTRINO_PIP),y)
   NEUTRINO_CONF_OPTS += --enable-pip
 endif
 
+# the package manager (Paketverwaltung) for the .ipk add-ons,
+# where opkg is in the image; see NI_OPKG in package/pkg-configuration.mk
+ifeq ($(NI_OPKG),y)
+  NEUTRINO_DEPENDENCIES += opkg
+  NEUTRINO_CONF_OPTS += --enable-pkg-management
+
+# the image itself (ni-image, rootfs-opkg-status in make/target-rootfs.mk) is
+# no package to install or remove there
+define NEUTRINO_INSTALL_BAD_PACKAGE_PATTERN_LIST
+	$(INSTALL) -d $(TARGET_localstatedir)/tuxbox/config
+	echo "^ni-image" > $(TARGET_localstatedir)/tuxbox/config/bad_package_pattern.list
+endef
+NEUTRINO_POST_INSTALL_HOOKS += NEUTRINO_INSTALL_BAD_PACKAGE_PATTERN_LIST
+endif
+
 ifeq ($(BS_PACKAGE_NEUTRINO_AUDIODEC_FFMPEG),y)
   NEUTRINO_CONF_OPTS += --enable-ffmpegdec
 else
