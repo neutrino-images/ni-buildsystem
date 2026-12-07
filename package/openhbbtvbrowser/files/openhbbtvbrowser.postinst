@@ -1,0 +1,4 @@
+#!/bin/sh
+# neutrino lists the hbbtv plugin; it may not run (e.g. 'opkg -o')
+wget -q -O /dev/null http://localhost/control/reloadplugins || true
+exit 0

@@ -36,3 +36,21 @@ endef
 
 openhbbtvbrowser: | $(TARGET_DIR)
 	$(call generic-package)
+
+# -----------------------------------------------------------------------------
+
+# 'make openhbbtvbrowser-ipk': the browser as add-on for opkg
+# (package/pkg-ipk.mk); Qt, NSS and what else the image lacks come as
+# add-ons of their own, from the packages that installed them
+
+# chromium opens these with dlopen(): libudev for the input devices, the
+# NSS modules for certificates
+OPENHBBTVBROWSER_IPK_DLOPEN = \
+	libudev.so.1 \
+	libsoftokn3.so libfreebl3.so libfreeblpriv3.so libnssckbi.so libnssdbm3.so
+
+# the version is a commit of oe-alliance's repository, which opkg cannot
+# compare; the date of the build orders the add-ons
+OPENHBBTVBROWSER_IPK_VERSION = 0
+OPENHBBTVBROWSER_IPK_SECTION = neutrino-plugin
+OPENHBBTVBROWSER_IPK_DESCRIPTION = HbbTV browser (Qt WebEngine, openhbbtvbrowser $(OPENHBBTVBROWSER_VERSION))

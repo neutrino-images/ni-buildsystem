@@ -1,0 +1,4 @@
+#!/bin/sh
+# the hbbtv plugin is gone
+wget -q -O /dev/null http://localhost/control/reloadplugins || true
+exit 0
