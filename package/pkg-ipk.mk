@@ -31,6 +31,9 @@
 # Files the image has already are refused, as opkg does not know them and
 # removing the add-on would remove them.
 #
+# Afterwards the feed is brought up to date ('make ipk-feed'), once for the
+# add-on and those it needed; IPK_FEED=n leaves it out.
+#
 ################################################################################
 
 IPK_BUILD_DIR = $(BUILD_DIR)/ipk
@@ -40,6 +43,10 @@ IPK_BUILD_DIR = $(BUILD_DIR)/ipk
 ifndef IPK_RUN
   export IPK_RUN := $(shell date +%s%N)
 endif
+
+# 'make ipk-feed' after 'make <pkg>-ipk'; the add-ons it needs are packed
+# with IPK_FEED=n, so the feed is written once, at the end
+IPK_FEED ?= y
 
 # the ABI level of the image and its add-ons, from the gcc and glibc version
 # of the toolchain, e.g. gcc16.2.0-glibc2.44 (ipk-abi.sh): all images built
@@ -112,7 +119,7 @@ define ipk-package # (pkg)
 	sed -n 's/^depends //p' $(IPK_BUILD_DIR)/$(1)/libs > $(IPK_BUILD_DIR)/$(1)/depends
 	for p in $$(sed -n 's/^ipk //p' $(IPK_BUILD_DIR)/$(1)/libs); do \
 		if [ "$$(cat $(IPK_BUILD_DIR)/$$p.run 2>/dev/null)" = "$(IPK_RUN)" ]; then continue; fi; \
-		$(MAKE) $$p-ipk || exit 1; \
+		$(MAKE) $$p-ipk IPK_FEED=n || exit 1; \
 	done
 	$(MAKE) strip STRIP_DIR=$(IPK_BUILD_DIR)/$(1)/data
 	find $(IPK_BUILD_DIR)/$(1)/data -depth -type d -empty -delete
@@ -156,6 +163,9 @@ endef
 %-ipk:
 	$(MAKE) $(*)
 	$(call ipk-package,$(*))
+ifeq ($(IPK_FEED),y)
+	$(MAKE) ipk-feed
+endif
 
 # -----------------------------------------------------------------------------
 
