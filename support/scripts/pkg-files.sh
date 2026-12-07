@@ -10,7 +10,8 @@
 # line, as on the box (/usr/bin/foo).
 #
 # A file of another package's list that PKG changed is moved to PKG's list,
-# with a warning: the last package that writes a file owns it.
+# with a warning: the last package that writes a file owns it. Packages
+# built while PKG is (a hook that runs $(MAKE) <pkg>) keep their files.
 
 LC_ALL=C
 
@@ -45,6 +46,13 @@ case "$mode" in
 				done < "$list"
 			fi
 		} | sort -u > "$list.new"
+		# a package built in between, e.g. with $(MAKE) <pkg> from a hook,
+		# recorded its files itself: they stay its own
+		for other in "$listdir"/*.list; do
+			[ -e "$other" ] && [ "$other" != "$list" ] && [ "$other" -nt "$state" ] || continue
+			grep -vFxf "$other" "$list.new" > "$list.tmp"
+			mv "$list.tmp" "$list.new"
+		done
 		rm -f "$state"
 		# files of other packages that this one wrote again
 		for other in "$listdir"/*.list; do
