@@ -114,7 +114,7 @@ endif
 
 # -----------------------------------------------------------------------------
 
-rootfs: target-finish $(ROOTFS_DIR) rootfs-cleanup rootfs-strip
+rootfs: target-finish $(ROOTFS_DIR) rootfs-cleanup rootfs-strip rootfs-opkg-status
 ifeq ($(BOXTYPE),coolstream)
 	$(MAKE) rootfs-tarball
 endif
@@ -153,6 +153,37 @@ endif
 # strip bins and libs in root filesystem
 rootfs-strip: $(ROOTFS_DIR)
 	$(MAKE) strip STRIP_DIR=$(ROOTFS_DIR)
+
+# -----------------------------------------------------------------------------
+
+# the image as package ni-image in opkg's status file: it provides the
+# sonames and symbol versions of its libraries, which .ipk add-ons depend on
+# (package/pkg-ipk.mk); building an add-on reads them from here
+ROOTFS_OPKG_STATUS = $(ROOTFS_DIR)$(localstatedir)/lib/opkg/status
+
+rootfs-opkg-status: $(ROOTFS_DIR)
+	$(INSTALL) -d $(dir $(ROOTFS_OPKG_STATUS))
+	touch $(ROOTFS_OPKG_STATUS)
+	awk -v RS= -v ORS='\n\n' '!/^Package: ni-image\n/' $(ROOTFS_OPKG_STATUS) > $(ROOTFS_OPKG_STATUS).tmp
+	{ \
+		echo "Package: ni-image"; \
+		echo "Version: $(IMAGE_VERSION)"; \
+		echo "Architecture: $(BOXMODEL)"; \
+		echo "Essential: yes"; \
+		echo "Status: install ok installed"; \
+		echo "Installed-Size: $$(du -sk $(ROOTFS_DIR) | cut -f1)"; \
+		echo "Installed-Time: $$(date +%s)"; \
+		echo "Provides: $$(support/scripts/elf-deps.sh provides $(TARGET_READELF) \
+			$(ROOTFS_DIR)$(base_libdir) $(ROOTFS_DIR)$(libdir) | paste -sd, - | sed 's/,/, /g')"; \
+		echo "Description: NI image $(IMAGE_VERSION) for $(BOXMODEL)"; \
+		echo; \
+	} >> $(ROOTFS_OPKG_STATUS).tmp
+	mv $(ROOTFS_OPKG_STATUS).tmp $(ROOTFS_OPKG_STATUS)
+# no files of its own, but opkg looks for its list as for any package
+	$(INSTALL) -d $(dir $(ROOTFS_OPKG_STATUS))info
+	touch $(dir $(ROOTFS_OPKG_STATUS))info/ni-image.list
+	@$(call MESSAGE,"ni-image provides $$(awk -v RS= '/^Package: ni-image\n/' $(ROOTFS_OPKG_STATUS) \
+		| sed -n 's/^Provides: //p' | tr ',' '\n' | grep -c .) entries")
 
 # -----------------------------------------------------------------------------
 
@@ -240,5 +271,6 @@ PHONY += rootfs
 PHONY += $(ROOTFS_DIR)
 PHONY += rootfs-cleanup
 PHONY += rootfs-strip
+PHONY += rootfs-opkg-status
 
 PHONY += strip
