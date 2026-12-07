@@ -80,7 +80,7 @@ MAINTAINER = $(shell whoami)
 # opkg feed of the .ipk add-ons (hd5x, hd6x and Vu+ boxes); the image looks
 # in <url>/<abi>/<box model>, <abi> from the toolchain, e.g.
 # gcc16.2.0-glibc2.44; 'make ipk-feed' builds it; empty for no feed
-#BS_PACKAGE_OPKG_FEED_URL = http://neutrino-images.de/neutrino-images/ipk
+#BS_PACKAGE_OPKG_FEED_URL = http://neutrino-images.de/neutrino-images/addons
 
 # The four below default to n on a box short of flash, to y everywhere else
 

@@ -54,9 +54,9 @@ IPK_FEED ?= y
 IPK_ABI = $(call lazy-once,IPK_ABI,$$(shell $(SUPPORT_DIR)/scripts/ipk-abi.sh $(TARGET_CC)))
 
 # the .ipk go to the directory of the box for the ABI level, laid out as a
-# feed on the server: $(STAGING_DIR)/ipk is what goes there
+# feed on the server: $(STAGING_DIR)/addons is what goes there
 IPK_SUBDIR = $(IPK_ABI)/$(BOXMODEL)
-IPK_DIR = $(STAGING_DIR)/ipk/$(IPK_SUBDIR)
+IPK_DIR = $(STAGING_DIR)/addons/$(IPK_SUBDIR)
 
 # what the root filesystem leaves out (rootfs-cleanup in make/target-rootfs.mk)
 IPK_FILES_EXCLUDE = \
