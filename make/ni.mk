@@ -91,6 +91,10 @@ endif
 ifeq ($(NI_DMXCSA),y)
 	$(MAKE) dmxcsa
 endif
+# see NI_OPKG in package/pkg-configuration.mk
+ifeq ($(NI_OPKG),y)
+	$(MAKE) opkg
+endif
 	$(MAKE) autofs
 	$(MAKE) sysconfdir
 	$(MAKE) init-scripts

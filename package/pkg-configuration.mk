@@ -77,6 +77,14 @@ ifeq ($(BS_PACKAGE_DMXCSA),y)
   endif
 endif
 
+# opkg and the .ipk add-ons (package/pkg-ipk.mk): on the boxes with room
+# for them; neutrino gets its package manager there
+NI_OPKG_BOXSERIES = \
+	hd5x hd6x \
+	vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse vuduo
+
+NI_OPKG = $(if $(filter $(BOXSERIES),$(NI_OPKG_BOXSERIES)),y,n)
+
 # boxes with no room in the root filesystem for the web interface extras
 NI_SHORT_OF_FLASH = nevis
 

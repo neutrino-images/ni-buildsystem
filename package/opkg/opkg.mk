@@ -22,5 +22,25 @@ define OPKG_INSTALL_DIRECTORIES
 endef
 OPKG_TARGET_FINALIZE_HOOKS += OPKG_INSTALL_DIRECTORIES
 
+# the image is the package ni-image of the box's architecture (see
+# rootfs-opkg-status in make/target-rootfs.mk), and so are the .ipk add-ons
+# (package/pkg-ipk.mk); opkg ignores packages of an architecture not listed
+define OPKG_INSTALL_CONF
+	{ \
+		echo "dest root /"; \
+		echo "arch all 1"; \
+		echo "arch noarch 1"; \
+		echo "arch $(BOXMODEL) 10"; \
+	} > $(TARGET_sysconfdir)/opkg/opkg.conf
+endef
+OPKG_TARGET_FINALIZE_HOOKS += OPKG_INSTALL_CONF
+
+# 'opkg remove --autoremove' goes one step deep only; opkg-autoremove removes
+# what is left unneeded until nothing is (used by neutrino's Paketverwaltung)
+define OPKG_INSTALL_AUTOREMOVE
+	$(INSTALL_EXEC) -D $(PKG_FILES_DIR)/opkg-autoremove $(TARGET_bindir)/opkg-autoremove
+endef
+OPKG_TARGET_FINALIZE_HOOKS += OPKG_INSTALL_AUTOREMOVE
+
 opkg: | $(TARGET_DIR)
 	$(call autotools-package)

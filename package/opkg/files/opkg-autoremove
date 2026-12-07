@@ -1,0 +1,34 @@
+#!/bin/sh
+#
+# opkg-autoremove
+#
+# Removes the packages opkg installed only as dependencies (Auto-Installed:
+# yes) that no installed package needs any more, and then those that this
+# leaves unneeded, until none is left. 'opkg remove --autoremove' goes only
+# one step deep: removing mediainfo takes libmediainfo along, but leaves
+# libzen, which libmediainfo needed.
+#
+# opkg refuses to remove a package that others still depend on, so each
+# round simply tries all of them.
+
+status=/var/lib/opkg/status
+
+installed()
+{
+	opkg status "$1" 2>/dev/null | grep -q '^Status: install ok installed'
+}
+
+while :; do
+	auto=$(awk -v RS= '/\nStatus: install ok installed/ && /\nAuto-Installed: yes/ {
+		sub(/^Package: /, ""); sub(/\n.*/, ""); print }' $status)
+	[ -n "$auto" ] || break
+	removed=
+	for p in $auto; do
+		opkg remove "$p" >/dev/null 2>&1
+		if ! installed "$p"; then
+			echo "opkg-autoremove: removed $p"
+			removed=y
+		fi
+	done
+	[ -n "$removed" ] || break
+done
