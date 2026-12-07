@@ -45,7 +45,7 @@ QT5WEBENGINE_WRAP_DIR = $(PKG_BUILD_DIR)/cross-wrapper
 # host/include and host/lib for the host toolchain: libjpeg comes in
 # without pkg-config, and the rpath lets host tools find the libraries
 # when they run (chromium's pkg-config.py passes on only -I, -L and -l)
-QT5WEBENGINE_ENV = \
+QT5WEBENGINE_CONF_ENV = \
 	PATH=$(QT5WEBENGINE_WRAP_DIR):$(PATH) \
 	PKG_CONFIG="$(PKG_CONFIG)" \
 	PKG_CONFIG_LIBDIR="$(PKG_CONFIG_PATH)" \
@@ -68,7 +68,7 @@ QT5WEBENGINE_NINJA_JOBS ?= $(shell \
 # CC_host/CXX_host: host compiler of the host and gn toolchains (the
 # host toolchain patch takes them from qmake, as OE passes them); gcc and
 # g++ in the wrapper directory add -w
-QT5WEBENGINE_QMAKE_OPTS = \
+QT5WEBENGINE_CONF_OPTS = \
 	QMAKE_PYTHON2=$(HOST_PYTHON_BINARY) \
 	CC_host=gcc \
 	CXX_host=g++ \
@@ -142,11 +142,6 @@ endef
 QT5WEBENGINE_PRE_CONFIGURE_HOOKS += QT5WEBENGINE_CHECK_M32
 endif
 
-define QT5WEBENGINE_CONFIGURE_CMDS
-	$(CD) $(PKG_BUILD_DIR); \
-		$(QT5WEBENGINE_ENV) $(QT5_QMAKE) $(QT5WEBENGINE_QMAKE_OPTS)
-endef
-
 # configure only warns when a host tool (nodejs, g++-multilib, ...) is
 # missing and then builds an empty module; stop here instead
 define QT5WEBENGINE_CHECK_CORE
@@ -157,18 +152,15 @@ define QT5WEBENGINE_CHECK_CORE
 endef
 QT5WEBENGINE_POST_BUILD_HOOKS += QT5WEBENGINE_CHECK_CORE
 
-define QT5WEBENGINE_BUILD_CMDS
+# the build and make install run in the environment of qmake
+QT5WEBENGINE_MAKE_ENV = $(QT5WEBENGINE_CONF_ENV)
+
+define QT5WEBENGINE_BUILD_INFO
 	@echo "qt5webengine: building with $(QT5WEBENGINE_NINJA_JOBS) ninja jobs ($$(nproc) cores, $$(awk '/^MemTotal:/ { print int($$2 / 1048576) }' /proc/meminfo) GB memory)"
-	$(CD) $(PKG_BUILD_DIR); \
-		$(QT5WEBENGINE_ENV) $(MAKE)
 endef
+QT5WEBENGINE_PRE_BUILD_HOOKS += QT5WEBENGINE_BUILD_INFO
 
-define QT5WEBENGINE_INSTALL_CMDS
-	$(CD) $(PKG_BUILD_DIR); \
-		$(QT5WEBENGINE_ENV) $(MAKE) install
-endef
-
-QT5WEBENGINE_PRE_CONFIGURE_HOOKS += QT5_SYNC_QT_HEADERS
+QT5WEBENGINE_SYNC_QT_HEADERS = YES
 
 qt5webengine: | $(TARGET_DIR)
-	$(call generic-package)
+	$(call qmake-package)

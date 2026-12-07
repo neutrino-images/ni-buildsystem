@@ -40,5 +40,6 @@ include package/pkg-luke.mk
 include package/pkg-meson.mk
 include package/pkg-perl.mk
 include package/pkg-python.mk
+include package/pkg-qmake.mk
 include package/pkg-virtual.mk
 include package/pkg-waf.mk

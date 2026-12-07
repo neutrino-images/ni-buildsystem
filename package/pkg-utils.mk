@@ -193,6 +193,8 @@ ifndef $(PKG)_CONFIGURE_CMDS
     $(PKG)_CONFIGURE_CMDS =
   else ifeq ($(PKG_MODE),WAF)
     $(PKG)_CONFIGURE_CMDS = $$(WAF_CONFIGURE_CMDS_DEFAULT)
+  else ifeq ($(PKG_MODE),QMAKE)
+    $(PKG)_CONFIGURE_CMDS = $$(QMAKE_CONFIGURE_CMDS_DEFAULT)
   else ifeq ($(PKG_MODE),GOLANG)
     $(PKG)_CONFIGURE_CMDS = $$(GOLANG_CONFIGURE_CMDS_DEFAULT)
   else ifeq ($(PKG_MODE),PERL)
@@ -380,6 +382,8 @@ ifndef $(PKG)_BUILD_CMDS
     $(PKG)_BUILD_CMDS = $$(LUKE_BUILD_CMDS_DEFAULT)
   else ifeq ($(PKG_MODE),WAF)
     $(PKG)_BUILD_CMDS = $$(WAF_BUILD_CMDS_DEFAULT)
+  else ifeq ($(PKG_MODE),QMAKE)
+    $(PKG)_BUILD_CMDS = $$(QMAKE_BUILD_CMDS_DEFAULT)
   else ifeq ($(PKG_MODE),GOLANG)
     ifeq ($(PKG_DESTINATION),HOST)
       $(PKG)_BUILD_CMDS = $$(HOST_GOLANG_BUILD_CMDS_DEFAULT)
@@ -453,6 +457,8 @@ ifndef $(PKG)_INSTALL_CMDS
     $(PKG)_INSTALL_CMDS = $$(LUKE_INSTALL_CMDS_DEFAULT)
   else ifeq ($(PKG_MODE),WAF)
     $(PKG)_INSTALL_CMDS = $$(WAF_INSTALL_CMDS_DEFAULT)
+  else ifeq ($(PKG_MODE),QMAKE)
+    $(PKG)_INSTALL_CMDS = $$(QMAKE_INSTALL_CMDS_DEFAULT)
   else ifeq ($(PKG_MODE),GOLANG)
     ifeq ($(PKG_DESTINATION),HOST)
       $(PKG)_INSTALL_CMDS = $$(HOST_GOLANG_INSTALL_CMDS_DEFAULT)
@@ -512,6 +518,11 @@ ifeq ($(PKG_MODE),PYTHON)
     $(PKG)_POST_PATCH_HOOKS += PYTHON_SETUPTOOLS_CHECK_SETUP_PY
   endif
 endif
+ifeq ($(PKG_MODE),QMAKE)
+  ifeq ($$($(PKG)_SYNC_QT_HEADERS),YES)
+    $(PKG)_PRE_CONFIGURE_HOOKS += QT_HEADERS_SYNC_HOOK
+  endif
+endif
 
 # auto-assign some dependencies
 ifndef $(PKG)_DEPENDENCIES
@@ -566,6 +577,11 @@ ifeq ($(PKG_MODE),WAF)
 endif
 ifeq ($(PKG_MODE),GOLANG)
   $(PKG)_DEPENDENCIES += host-go
+endif
+ifeq ($(PKG_MODE),QMAKE)
+  ifneq ($(pkg),$(QMAKE_QT_BASE))
+    $(PKG)_DEPENDENCIES += $(QMAKE_QT_BASE)
+  endif
 endif
 ifeq ($(PKG_MODE),PERL)
   ifeq ($(PKG_DESTINATION),HOST)

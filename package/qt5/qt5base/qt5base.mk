@@ -86,12 +86,7 @@ define QT5BASE_CONFIGURE_CMDS
 		./configure $(QT5BASE_CONF_OPTS)
 endef
 
-define QT5BASE_INSTALL_CMDS
-	$(CD) $(PKG_BUILD_DIR); \
-		$(TARGET_MAKE_ENV) $(MAKE) install
-endef
-
-QT5BASE_PRE_CONFIGURE_HOOKS += QT5_SYNC_QT_HEADERS
+QT5BASE_SYNC_QT_HEADERS = YES
 
 qt5base: | $(TARGET_DIR)
-	$(call generic-package)
+	$(call qmake-package)
