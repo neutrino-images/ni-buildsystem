@@ -1,0 +1,158 @@
+################################################################################
+#
+# .ipk add-on infrastructure
+#
+# 'make <pkg>-ipk' builds <pkg> and packs it as an add-on for opkg, for the
+# image built before in this tree ('make image' or 'make rootfs'). What goes
+# in are the files <pkg> installed into TARGET_DIR, as recorded in its list
+# (pkg-files.sh, TARGET_FILES_LIST_DIR), but what the root filesystem leaves
+# out too (headers, static and libtool libraries, pkgconfig, ...).
+#
+# The libraries its ELF files need come from the image (ni-image, see
+# rootfs-opkg-status in make/target-rootfs.mk) or from the package that
+# installed them, which becomes an add-on of its own and a dependency, as
+# 'make <that package>-ipk' (ipk-libs.sh). The add-on provides the sonames
+# and symbol versions of its own libraries.
+#
+# Optional:
+#   <PKG>_IPK_FILES        the files and directories of TARGET_DIR to pack,
+#                          instead of those from the list
+#   <PKG>_IPK_DLOPEN       sonames the files open with dlopen(): dealt with
+#                          like those in NEEDED
+#   <PKG>_IPK_DEPENDS      further Depends
+#   <PKG>_IPK_DESCRIPTION  a line for the package manager
+#   <PKG>_IPK_SECTION      the Section, optional by default; neutrino's
+#                          package manager offers to remove only packages
+#                          of the sections optional and neutrino-plugin
+#   <PKG>_IPK_VERSION      the version, $(<PKG>_VERSION) by default
+#   files/<pkg>.preinst, files/<pkg>.postinst, files/<pkg>.prerm and
+#   files/<pkg>.postrm     the scripts of the add-on
+#
+# Files the image has already are refused, as opkg does not know them and
+# removing the add-on would remove them.
+#
+################################################################################
+
+IPK_BUILD_DIR = $(BUILD_DIR)/ipk
+
+# one 'make <pkg>-ipk' packs each add-on it needs only once, also when it is
+# needed on several ways
+ifndef IPK_RUN
+  export IPK_RUN := $(shell date +%s%N)
+endif
+
+# the ABI level of the image and its add-ons, from the gcc and glibc version
+# of the toolchain, e.g. gcc16.2.0-glibc2.44 (ipk-abi.sh): all images built
+# with one toolchain share the add-ons
+IPK_ABI = $(call lazy-once,IPK_ABI,$$(shell $(SUPPORT_DIR)/scripts/ipk-abi.sh $(TARGET_CC)))
+
+# the .ipk go to the directory of the box for the ABI level, laid out as a
+# feed on the server: $(STAGING_DIR)/ipk is what goes there
+IPK_SUBDIR = $(IPK_ABI)/$(BOXMODEL)
+IPK_DIR = $(STAGING_DIR)/ipk/$(IPK_SUBDIR)
+
+# what the root filesystem leaves out (rootfs-cleanup in make/target-rootfs.mk)
+IPK_FILES_EXCLUDE = \
+	^$(REMOVE_DIR)/ \
+	^$(base_includedir)/ \
+	^$(includedir)/ \
+	/pkgconfig/ \
+	^$(libdir)/cmake/ \
+	^$(libdir)/glib-2.0/ \
+	/\.git/ \
+	/\.gitignore$$ \
+	/Makefile\.am$$ \
+	^($(base_libdir)|$(libdir))/.*\.(a|la|prl)$$
+
+# package/<pkg>, or package/<group>/<pkg>
+ipk-package-dir = $(or $(wildcard $(PACKAGE_DIR)/$(1)),$(firstword $(wildcard $(PACKAGE_DIR)/*/$(1))),$(PACKAGE_DIR)/$(1))
+
+ipk-version = $(or $($(call UPPERCASE,$(1))_IPK_VERSION),$($(call UPPERCASE,$(1))_VERSION),0)-$(IMAGE_DATE)
+
+ipk-file = $(IPK_DIR)/$(1)_$(call ipk-version,$(1))_$(BOXMODEL).ipk
+
+define ipk-package # (pkg)
+	@$(call MESSAGE,"Packing $(1) as .ipk")
+	@test -f $(ROOTFS_OPKG_STATUS) || \
+		{ echo "$(ROOTFS_OPKG_STATUS) is missing; build the image first"; false; }
+	@test -n "$(IPK_ABI)" || \
+		{ echo "cannot tell the gcc and glibc version of $(TARGET_CC)"; false; }
+	rm -rf $(IPK_BUILD_DIR)/$(1)
+	$(INSTALL) -d $(IPK_BUILD_DIR)/$(1)/CONTROL $(IPK_BUILD_DIR)/$(1)/data
+	@$(if $($(call UPPERCASE,$(1))_IPK_FILES),,test -f $(TARGET_FILES_LIST_DIR)/$(1).list || \
+		{ echo "$(1) has no file list; build it again: make $(1)-clean $(1)"; false; })
+	$(if $($(call UPPERCASE,$(1))_IPK_FILES),\
+		for f in $($(call UPPERCASE,$(1))_IPK_FILES); do echo $$f; done,\
+		{ grep -vE '$(subst $(space),|,$(strip $(IPK_FILES_EXCLUDE)))' $(TARGET_FILES_LIST_DIR)/$(1).list || true; }) \
+		> $(IPK_BUILD_DIR)/$(1)/files
+	@test -s $(IPK_BUILD_DIR)/$(1)/files || { echo "$(1) has no files to pack"; false; }
+	$(CD) $(TARGET_DIR); \
+		while IFS= read -r f; do \
+			cp -a --parents ".$$f" $(IPK_BUILD_DIR)/$(1)/data; \
+		done < $(IPK_BUILD_DIR)/$(1)/files
+	@$(CD) $(IPK_BUILD_DIR)/$(1)/data; \
+		all=0; have=; \
+		for f in $$(find . ! -type d); do \
+			all=$$((all + 1)); \
+			if [ -e $(ROOTFS_DIR)/$$f -o -L $(ROOTFS_DIR)/$$f ]; then have="$$have $${f#.}"; fi; \
+		done; \
+		n=$$(echo $$have | wc -w); \
+		if [ $$n -gt 0 -a $$n -eq $$all ]; then \
+			echo "$(1) is part of the image (all its $$all files are in it), it needs no add-on"; false; \
+		elif [ $$n -gt 0 ]; then \
+			echo "$(1): $$n of its $$all files are in the image already:$$have"; false; \
+		fi
+	awk -v RS= '/^Package: ni-image\n/' $(ROOTFS_OPKG_STATUS) \
+		| sed -n 's/^Provides: //p' | tr ',' '\n' | sed 's/^ *//' | grep . | sort -u \
+		> $(IPK_BUILD_DIR)/$(1)/image-provides
+	$(SUPPORT_DIR)/scripts/ipk-libs.sh $(TARGET_READELF) $(TARGET_DIR) \
+		$(IPK_BUILD_DIR)/$(1)/data $(IPK_BUILD_DIR)/$(1)/image-provides \
+		$(TARGET_FILES_LIST_DIR) $(1) "$($(call UPPERCASE,$(1))_IPK_DLOPEN)" \
+		> $(IPK_BUILD_DIR)/$(1)/libs
+	sed -n 's/^depends //p' $(IPK_BUILD_DIR)/$(1)/libs > $(IPK_BUILD_DIR)/$(1)/depends
+	for p in $$(sed -n 's/^ipk //p' $(IPK_BUILD_DIR)/$(1)/libs); do \
+		if [ "$$(cat $(IPK_BUILD_DIR)/$$p.run 2>/dev/null)" = "$(IPK_RUN)" ]; then continue; fi; \
+		$(MAKE) $$p-ipk || exit 1; \
+	done
+	$(MAKE) strip STRIP_DIR=$(IPK_BUILD_DIR)/$(1)/data
+	find $(IPK_BUILD_DIR)/$(1)/data -depth -type d -empty -delete
+	{ \
+		echo "Package: $(1)"; \
+		echo "Version: $(call ipk-version,$(1))"; \
+		echo "Architecture: $(BOXMODEL)"; \
+		echo "Section: $(or $($(call UPPERCASE,$(1))_IPK_SECTION),optional)"; \
+		echo "Maintainer: $(MAINTAINER)"; \
+		echo "Installed-Size: $$(du -sk $(IPK_BUILD_DIR)/$(1)/data | cut -f1)"; \
+		depends=$$({ cat $(IPK_BUILD_DIR)/$(1)/depends; \
+			for d in $(subst $(comma),$(space),$($(call UPPERCASE,$(1))_IPK_DEPENDS)); do echo $$d; done; } \
+			| paste -sd, - | sed 's/,/, /g'); \
+		if [ -n "$$depends" ]; then echo "Depends: $$depends"; fi; \
+		provides=$$($(SUPPORT_DIR)/scripts/elf-deps.sh provides $(TARGET_READELF) \
+			$(IPK_BUILD_DIR)/$(1)/data$(base_libdir) $(IPK_BUILD_DIR)/$(1)/data$(libdir) \
+			| paste -sd, - | sed 's/,/, /g'); \
+		if [ -n "$$provides" ]; then echo "Provides: $$provides"; fi; \
+		echo "Description: $(or $($(call UPPERCASE,$(1))_IPK_DESCRIPTION),$(1))"; \
+	} > $(IPK_BUILD_DIR)/$(1)/CONTROL/control
+	for s in preinst postinst prerm postrm; do \
+		if [ -f $(call ipk-package-dir,$(1))/files/$(1).$$s ]; then \
+			$(INSTALL_EXEC) $(call ipk-package-dir,$(1))/files/$(1).$$s $(IPK_BUILD_DIR)/$(1)/CONTROL/$$s; \
+		fi; \
+	done
+	$(CD) $(IPK_BUILD_DIR)/$(1); \
+		echo "2.0" > debian-binary; \
+		tar -C CONTROL --owner=0 --group=0 --numeric-owner -czf control.tar.gz .; \
+		tar -C data --owner=0 --group=0 --numeric-owner -czf data.tar.gz .; \
+		$(INSTALL) -d $(IPK_DIR); \
+		rm -f $(call ipk-file,$(1)); \
+		ar rc $(call ipk-file,$(1)) debian-binary control.tar.gz data.tar.gz
+	echo $(IPK_RUN) > $(IPK_BUILD_DIR)/$(1).run
+	@$(call MESSAGE,"$(notdir $(call ipk-file,$(1))): $$(du -h $(call ipk-file,$(1)) | cut -f1)$(comma) \
+		$$(grep -c . $(IPK_BUILD_DIR)/$(1)/depends) dependencies$(comma) \
+		add-ons: $$(sed -n 's/^ipk //p' $(IPK_BUILD_DIR)/$(1)/libs | paste -sd' ' - | grep . || echo none)")
+endef
+
+# -----------------------------------------------------------------------------
+
+%-ipk:
+	$(MAKE) $(*)
+	$(call ipk-package,$(*))

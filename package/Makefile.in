@@ -32,6 +32,7 @@ include package/pkg-cmake.mk
 include package/pkg-generic.mk
 include package/pkg-golang.mk
 include package/pkg-individual.mk
+include package/pkg-ipk.mk
 include package/pkg-kconfig.mk
 include package/pkg-kernel-module.mk
 include package/pkg-luarocks.mk
