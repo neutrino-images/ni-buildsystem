@@ -18,6 +18,10 @@ target-strip: | $(TARGET_DIR)
 
 .version: $(TARGET_DIR)/.version
 $(TARGET_DIR)/.version: | $(TARGET_DIR)
+ifeq ($(NI_OPKG),y)
+	test -n "$(IPK_ABI)" || \
+		{ echo "cannot tell the gcc and glibc version of $(TARGET_CC)"; exit 1; }
+endif
 	echo "distro=NI"							 > $(@)
 	echo "imagename=NI \o/ Neutrino-Image$(if $(NEUTRINO_FLAVOUR_DESC), $(NEUTRINO_FLAVOUR_DESC))" >> $(@)
 	echo "imagedescription=$(IMAGE_DESC)"					>> $(@)
@@ -30,6 +34,10 @@ $(TARGET_DIR)/.version: | $(TARGET_DIR)
 	echo "homepage=www.neutrino-images.de"					>> $(@)
 ifeq ($(BOXTYPE),$(filter $(BOXTYPE),armbox mipsbox))
 	echo "imagedir=$(IMAGE_SUBDIR)"						>> $(@)
+endif
+# the ABI level of the .ipk add-ons the image takes (package/pkg-ipk.mk)
+ifeq ($(NI_OPKG),y)
+	echo "ipk-abi=$(IPK_ABI)"						>> $(@)
 endif
 # Image info shows gui as GUI;
 # neutrino and libstb-hal tell which of their states the image holds
