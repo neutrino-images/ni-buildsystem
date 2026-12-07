@@ -29,6 +29,7 @@ staging-clean:
 
 target-clean:
 	-rm -rf $(TARGET_DIR)
+	-rm -rf $(TARGET_FILES_LIST_DIR)
 
 ccache-clean:
 	@echo "Clearing $$CCACHE_DIR"

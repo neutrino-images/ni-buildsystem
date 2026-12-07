@@ -825,6 +825,7 @@ define PREPARE # (control-flag(s))
 	$(if $(VERBOSE),$(call PKG_DEBUG_VARIABLES,$(1)))
 	$(call STARTUP)
 	$(if $($(PKG)_DEPENDENCIES),$(call DEPENDENCIES))
+	$(if $(filter $(PKG_DESTINATION),TARGET),$(call TARGET_FILES_LIST,before))
 	$(if $(filter $(1),$(PKG_NO_DOWNLOAD)),,$(call DOWNLOAD,$($(PKG)_SITE),$($(PKG)_SOURCE)))
 	$(if $(filter $(1),$(PKG_NO_EXTRACT)),,$(call EXTRACT,$(BUILD_DIR)))
 	$(if $(filter $(1),$(PKG_NO_PATCHES)),,$(call APPLY_PATCHES,$($(PKG)_PATCH),$($(PKG)_PATCH_CUSTOM)))
@@ -886,6 +887,16 @@ endef
 
 # -----------------------------------------------------------------------------
 
+# record the files a target package installs into TARGET_DIR, in
+# $(TARGET_FILES_LIST_DIR)/<pkg>.list, as Buildroot does for graph-size: a
+# snapshot after its dependencies are built, another when it is done; the
+# .ipk add-ons (package/pkg-ipk.mk) are made from these lists
+define TARGET_FILES_LIST # (before|after)
+	$(Q)$(SUPPORT_DIR)/scripts/pkg-files.sh $(1) $(TARGET_DIR) $(TARGET_FILES_LIST_DIR) $(pkgname)
+endef
+
+# -----------------------------------------------------------------------------
+
 # follow-up build
 define FOLLOWUP # (control-flag(s))
 	@$(call MESSAGE,"Follow-up build $(pkgname)")
@@ -893,6 +904,7 @@ define FOLLOWUP # (control-flag(s))
 	$(Q)$(if $(filter $($(PKG)_KEEP_BUILD_DIR),NO),$(call CLEANUP))
 	$(if $(filter $(PKG_DESTINATION),HOST),$(call HOST_FOLLOWUP),$(call TARGET_FOLLOWUP))
 	$(foreach hook,$($(PKG)_POST_FOLLOWUP_HOOKS),$(call $(hook))$(sep))
+	$(if $(filter $(PKG_DESTINATION),TARGET),$(call TARGET_FILES_LIST,after))
 	$(Q)$(if $(filter $(1),$(PKG_NO_TOUCH)),,$(call TOUCH))
 	$(Q)$(call ENDUP)
 endef

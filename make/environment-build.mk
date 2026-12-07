@@ -88,6 +88,9 @@ BASE_DIR     := $(CURDIR)
 DL_DIR        = $(BASE_DIR)/download
 BUILD_DIR     = $(BASE_DIR)/.build
 DEPS_DIR      = $(BASE_DIR)/.deps
+
+# which files each package installed into TARGET_DIR (pkg-files.sh)
+TARGET_FILES_LIST_DIR = $(BASE_DIR)/.files-list
 LOG_DIR       = $(BASE_DIR)/.log
 D             = $(DEPS_DIR)
 SOURCE_DIR   ?= $(BASE_DIR)/source
