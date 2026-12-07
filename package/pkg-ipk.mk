@@ -156,3 +156,14 @@ endef
 %-ipk:
 	$(MAKE) $(*)
 	$(call ipk-package,$(*))
+
+# -----------------------------------------------------------------------------
+
+# 'make ipk-feed': the opkg feed of the box for the ABI level in
+# $(IPK_DIR), where the add-ons are packed to: only the newest .ipk of each
+# stays, and the index is written
+ipk-feed:
+	$(SUPPORT_DIR)/scripts/ipk-feed.sh $(IPK_DIR) $(BOXMODEL)
+	@$(call MESSAGE,"Feed $(IPK_SUBDIR): $$(grep -c '^Package: ' $(IPK_DIR)/Packages) add-ons")
+
+PHONY += ipk-feed
