@@ -24,6 +24,7 @@ host-tools: $(BUILD_DIR) $(HOST_DIR) $(HOST_DIR_GIT) $(HOST_DEPS_DIR) \
 	host-dosfstools \
 	host-mtools \
 	host-e2fsprogs \
+	host-fakeroot \
 	host-qrencode \
 	host-lua \
 	host-luarocks \
