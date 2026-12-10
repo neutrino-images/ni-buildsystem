@@ -25,6 +25,10 @@ IMAGE_VERSION = $(IMAGE_VERSION_MAJOR).$(IMAGE_VERSION_MINOR).$(IMAGE_VERSION_MI
 # fixed on first use, so all names and files of one make run match
 IMAGE_DATE = $(call lazy-once,IMAGE_DATE,$$(shell date +%Y%m%d%H%M))
 
+# The files of the rootfs belong to the user who built them: what goes
+# onto the box gives them to root, whose they are there
+TAR_ROOT_OWNER = --owner=0 --group=0 --numeric-owner
+
 # Image names; the neutrino of a flavour goes behind the suffix
 IMAGE_PREFIX = ni$(IMAGE_VERSION_MAJOR)$(IMAGE_VERSION_MINOR)-$(IMAGE_DATE)
 IMAGE_SUFFIX = $(BOXTYPE_SC)-$(BOXMODEL)

@@ -217,7 +217,7 @@ ROOTFS_TARBALL_EXCLUDE = \
 
 rootfs-tarball: $(ROOTFS_TARBALL)
 $(ROOTFS_TARBALL):
-	tar czf $(@) -C $(ROOTFS_DIR) $(foreach exclude,$(ROOTFS_TARBALL_EXCLUDE),--exclude='$(exclude)' ) .
+	tar czf $(@) $(TAR_ROOT_OWNER) -C $(ROOTFS_DIR) $(foreach exclude,$(ROOTFS_TARBALL_EXCLUDE),--exclude='$(exclude)' ) .
 ifeq ($(BOXMODEL),$(filter $(BOXMODEL),apollo shiner))
   ifeq ($(BOXMODEL),apollo)
 	# create rootfs tarball for shiner too when building apollo
