@@ -227,7 +227,7 @@ flash-image-hd5x-multi: | $(IMAGE_DIR) host-fakeroot
 	# mkfs.ext4 takes the owners as they are: under fakeroot they are root
 	# for it, while the files keep those of the user who built them, even
 	# when root builds: FAKEROOTDONTTRYCHOWN keeps chown from the real files
-	FAKEROOTDONTTRYCHOWN=1 $(HOST_DIR)/bin/fakeroot -- sh -c ' \
+	FAKEROOTDONTTRYCHOWN=1 $(HOST_FAKEROOT_BINARY) -- sh -c ' \
 		chown -hR 0:0 $(ROOTFS_BASE) && \
 		mkfs.ext4 -v -F $(IMAGE_BUILD_DIR)/$(HD5X_IMAGE_LINK) -d $(ROOTFS_BASE)'
 	# Error codes 0-3 indicate successfull operation of fsck (no errors or errors corrected)

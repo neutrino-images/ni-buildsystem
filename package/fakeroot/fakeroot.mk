@@ -11,6 +11,8 @@ FAKEROOT_SITE = https://snapshot.debian.org/archive/debian/20260401T000000Z/pool
 
 # -----------------------------------------------------------------------------
 
+HOST_FAKEROOT_BINARY = $(HOST_DIR)/bin/fakeroot
+
 # libacl is optional to fakeroot's configure: built here, so that every
 # host gets the same fakeroot, whether it has libacl installed or not
 HOST_FAKEROOT_DEPENDENCIES = host-acl
