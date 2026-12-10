@@ -3,6 +3,7 @@
 #
 /.build
 /.deps
+/.files-list
 /.log
 /generic-pc
 /cross*
