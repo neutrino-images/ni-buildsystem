@@ -26,6 +26,30 @@ case "$(get_boxmodel)" in
 	;;
 esac
 
+# libstb-hal's debug output (HAL_DEBUG) as set in Neutrino's menu, read
+# anew before each start; a HAL_DEBUG the script was started with wins
+HAL_DEBUG_ENV="${HAL_DEBUG-}"
+
+set_hal_debug() {
+	local hal_debug
+
+	[ -n "$HAL_DEBUG_ENV" ] && return
+
+	hal_debug=$(get_setting hal_debug)
+	case "$hal_debug" in
+		""|*[!0-9]*)
+			hal_debug=0
+		;;
+	esac
+
+	if [ "$hal_debug" -gt 0 ]; then
+		export HAL_DEBUG=$(printf '0x%x' "$hal_debug")
+		LOGINFO "libstb-hal debug output enabled (HAL_DEBUG=$HAL_DEBUG)"
+	else
+		unset HAL_DEBUG
+	fi
+}
+
 do_cleanup() {
 	# remove files created by neutrino
 	rm -f /tmp/.timer "$ACTION_FILE"
@@ -52,6 +76,8 @@ while true; do
 		# unlimit core file size
 		ulimit -c unlimited
 	fi
+
+	set_hal_debug
 
 	neutrino; RET=$?
 	LOGINFO "Neutrino exited with exit code $RET (NEUTRINO_EXIT_CODES=$NEUTRINO_EXIT_CODES)"
