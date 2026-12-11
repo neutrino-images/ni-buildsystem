@@ -178,7 +178,7 @@ GITHUB			= https://github.com
 GITHUB_WITH_TOKEN	= https://$(GITHUB_TOKEN)@github.com
 GITHUB_SSH		= git@github.com
 BITBUCKET		= https://bitbucket.org
-BITBUCKET_SSH		= git@bitbucket.org
+BITBUCKET_SSH		= git@ssh.bitbucket.org
 
 GNU_MIRROR		= http://ftp.gnu.org/pub/gnu
 KERNEL_MIRROR		= https://cdn.kernel.org/pub
