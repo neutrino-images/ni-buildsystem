@@ -221,10 +221,10 @@ $(ROOTFS_TARBALL):
 ifeq ($(BOXMODEL),$(filter $(BOXMODEL),apollo shiner))
   ifeq ($(BOXMODEL),apollo)
 	# create rootfs tarball for shiner too when building apollo
-	$(INSTALL_COPY) $(@) $(subst apollo,shiner,$(@))
+	$(INSTALL_COPY) $(@) $(dir $(@))$(subst apollo,shiner,$(notdir $(@)))
   else ifeq ($(BOXMODEL),shiner)
 	# create rootfs tarball for apollo too when building shiner
-	$(INSTALL_COPY) $(@) $(subst shiner,apollo,$(@))
+	$(INSTALL_COPY) $(@) $(dir $(@))$(subst shiner,apollo,$(notdir $(@)))
   endif
 endif
 
