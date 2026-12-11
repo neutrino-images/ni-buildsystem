@@ -6,7 +6,7 @@
 
 # The in-kernel CSA-ALT descrambler, prebuilt per box and kernel; there are no
 # sources. Taken from oe-alliance-core meta-oe/recipes-kernel/dmxcsa.
-DMXCSA_VERSION = 2.0-preview3
+DMXCSA_VERSION = 2.0-preview4
 DMXCSA_DIR =
 DMXCSA_SOURCE = dmxcsa-$(DMXCSA_MACHINE_$(BOXMODEL))-$(KERNEL_VERSION).ko
 DMXCSA_SITE = https://github.com/oe-alliance-kernels/dmxcsa-modules/releases/download/$(DMXCSA_VERSION)
