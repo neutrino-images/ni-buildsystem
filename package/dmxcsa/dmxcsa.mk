@@ -5,42 +5,18 @@
 ################################################################################
 
 # The in-kernel CSA-ALT descrambler, prebuilt per box and kernel; there are no
-# sources. Taken from oe-alliance-core meta-oe/recipes-kernel/dmxcsa.
-DMXCSA_VERSION = 2.0-preview4
+# sources. Taken from oe-alliance-core meta-oe/recipes-kernel/dmxcsa; from
+# 2.0.0 on the release carries modules built against the neutrino-images
+# kernels, named after our BOXMODEL (dmxcsa-ni_<boxmodel>-<kernel>.ko).
+DMXCSA_VERSION = 2.0.0
 DMXCSA_DIR =
-DMXCSA_SOURCE = dmxcsa-$(DMXCSA_MACHINE_$(BOXMODEL))-$(KERNEL_VERSION).ko
+DMXCSA_SOURCE = dmxcsa-ni_$(BOXMODEL)-$(KERNEL_VERSION).ko
 DMXCSA_SITE = https://github.com/oe-alliance-kernels/dmxcsa-modules/releases/download/$(DMXCSA_VERSION)
 
-# the oe-alliance machine name of each box in DMXCSA_BOXMODELS
-DMXCSA_MACHINE_hd51 = mutant51
-DMXCSA_MACHINE_bre2ze4k = bre2ze4k
-DMXCSA_MACHINE_h7 = zgemmah7
-DMXCSA_MACHINE_e4hdultra = e4hdultra
-DMXCSA_MACHINE_protek4k = protek4k
-DMXCSA_MACHINE_hd60 = mutant60
-DMXCSA_MACHINE_hd61 = ax61
-DMXCSA_MACHINE_multibox = maxytecmulti
-DMXCSA_MACHINE_multiboxse = maxytecmultise
-DMXCSA_MACHINE_vusolo4k = vusolo4k
-DMXCSA_MACHINE_vuduo4k = vuduo4k
-DMXCSA_MACHINE_vuduo4kse = vuduo4kse
-DMXCSA_MACHINE_vuultimo4k = vuultimo4k
-DMXCSA_MACHINE_vuzero4k = vuzero4k
-DMXCSA_MACHINE_vuuno4k = vuuno4k
-DMXCSA_MACHINE_vuuno4kse = vuuno4kse
-DMXCSA_MACHINE_vuduo = vuduo
-
-# The hd5x modules are built against oe-alliance's kernel and toolchain: their
-# symbol CRCs (CONFIG_MODVERSIONS) do not match our kernel, which refuses them
-# ("disagrees about version of symbol"). Without the __versions section the
-# kernel loads them like 'modprobe --force-modversion' (CONFIG_MODULE_FORCE_LOAD);
-# the vermagic still has to match. The other boxes have no MODVERSIONS, their
-# modules no such section.
+# built against our kernels, so their symbol CRCs match and the module is
+# installed as it comes
 define DMXCSA_INSTALL_MODULE
-	$(INSTALL) -d $(TARGET_modulesdir)/extra
-	$(TARGET_OBJCOPY) --remove-section=__versions \
-		$(DL_DIR)/$(DMXCSA_SOURCE) $(TARGET_modulesdir)/extra/dmxcsa.ko
-	chmod 0644 $(TARGET_modulesdir)/extra/dmxcsa.ko
+	$(INSTALL_DATA) -D $(DL_DIR)/$(DMXCSA_SOURCE) $(TARGET_modulesdir)/extra/dmxcsa.ko
 endef
 DMXCSA_INDIVIDUAL_HOOKS += DMXCSA_INSTALL_MODULE
 

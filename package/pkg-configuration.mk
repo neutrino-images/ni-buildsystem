@@ -67,7 +67,8 @@ BS_PACKAGE_DMXCSA ?= n
 DMXCSA_BOXMODELS = \
 	hd51 bre2ze4k h7 e4hdultra protek4k \
 	hd60 hd61 multibox multiboxse \
-	vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse vuduo
+	vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse vuduo \
+	apollo shiner kronos kronos_v2 nevis
 
 NI_DMXCSA = n
 ifeq ($(BS_PACKAGE_DMXCSA),y)
@@ -81,7 +82,8 @@ endif
 # for them; neutrino gets its package manager there
 NI_OPKG_BOXSERIES = \
 	hd5x hd6x \
-	vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse vuduo
+	vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse vuduo \
+	apollo shiner kronos kronos_v2 nevis
 
 NI_OPKG = $(if $(filter $(BOXSERIES),$(NI_OPKG_BOXSERIES)),y,n)
 
