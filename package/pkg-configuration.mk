@@ -57,12 +57,12 @@ BS_PACKAGE_NEUTRINO_AUDIODEC_FFMPEG ?= y
 BS_PACKAGE_NEUTRINO_PIP ?= y
 
 # neutrino: use softcsa
-BS_PACKAGE_NEUTRINO_SOFTCSA ?= y
+BS_PACKAGE_NEUTRINO_SOFTCSA ?= n
 
 # dmxcsa: the in-kernel CSA-ALT descrambler (package/dmxcsa), on the boxes
 # with a module of the release; it takes over the CSA-ALT channels, so
 # neutrino goes without SoftCSA there
-BS_PACKAGE_DMXCSA ?= n
+BS_PACKAGE_DMXCSA ?= y
 
 DMXCSA_BOXMODELS = \
 	hd51 bre2ze4k h7 e4hdultra protek4k \
