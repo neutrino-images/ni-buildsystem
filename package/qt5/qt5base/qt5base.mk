@@ -17,6 +17,12 @@ ifeq ($(BOXMODEL),$(filter $(BOXMODEL),hd51 bre2ze4k h7 e4hdultra protek4k))
 QT5BASE_DEPENDENCIES += hd5x-libgles khronos-headers
 QT5BASE_EGLFS_DEVICE = EGLFS_DEVICE_INTEGRATION = eglfs_nxpl
 QT5BASE_GL_OPTS = -opengl es2 -eglfs -feature-eglfs_nxpl -qpa eglfs
+# the same on the Vu+ armboxes, with the same Broadcom driver; theirs comes
+# with headers of its own
+else ifeq ($(BOXMODEL),$(filter $(BOXMODEL),vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse))
+QT5BASE_DEPENDENCIES += vuplus-libgles
+QT5BASE_EGLFS_DEVICE = EGLFS_DEVICE_INTEGRATION = eglfs_nxpl
+QT5BASE_GL_OPTS = -opengl es2 -eglfs -feature-eglfs_nxpl -qpa eglfs
 # EGL/GLES through the Mali fbdev driver of the HiSilicon boxes (eglfs_mali);
 # the driver comes without headers, the Khronos ones go with it (as Mesa's
 # in oe-alliance), and hd6x-libgles adds the fbdev_window.h of the driver
