@@ -85,8 +85,23 @@ NI_OPKG_BOXSERIES = \
 
 NI_OPKG = $(if $(filter $(BOXSERIES),$(NI_OPKG_BOXSERIES)),y,n)
 
+# opkg: the group of boxes that share add-ons built against the GL driver,
+# as Qt is (qt5base): v3d, the Broadcom driver of the hd5x and Vu+
+# armboxes, or mali, the one of the hd6x; their add-ons are packed once for
+# all boxes of the group, in a feed of its own (package/pkg-ipk.mk)
+NI_OPKG_GROUP_V3D = \
+	hd5x \
+	vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse
+NI_OPKG_GROUP_MALI = \
+	hd6x
+
+NI_OPKG_GROUP = $(strip \
+	$(if $(filter $(BOXSERIES),$(NI_OPKG_GROUP_V3D)),v3d) \
+	$(if $(filter $(BOXSERIES),$(NI_OPKG_GROUP_MALI)),mali))
+
 # opkg: the feed of the .ipk add-ons; the image looks in
-# <url>/<abi>/<box model>, <abi> from the toolchain, e.g. gcc16.2.0-glibc2.44
+# <url>/<abi>/<box model>, and in <url>/<abi>/<group> where the box is in
+# one, <abi> from the toolchain, e.g. gcc16.2.0-glibc2.44
 # ('make ipk-feed' in package/pkg-ipk.mk,
 # rootfs-opkg-feed in make/target-rootfs.mk); empty for no feed
 BS_PACKAGE_OPKG_FEED_URL ?= http://neutrino-images.de/neutrino-images/addons

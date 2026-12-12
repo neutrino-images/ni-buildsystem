@@ -203,8 +203,10 @@ ifneq ($(BS_PACKAGE_OPKG_FEED_URL),)
 	if [ -d $(ROOTFS_DIR)$(sysconfdir)/opkg ]; then \
 		test -n "$(IPK_ABI)" || \
 			{ echo "cannot tell the gcc and glibc version of $(TARGET_CC)"; exit 1; }; \
-		echo "src/gz ni-addons $(BS_PACKAGE_OPKG_FEED_URL)/$(IPK_SUBDIR)" \
-			> $(ROOTFS_DIR)$(sysconfdir)/opkg/ni-addons.conf; \
+		{ \
+			echo "src/gz ni-addons $(BS_PACKAGE_OPKG_FEED_URL)/$(IPK_ABI)/$(BOXMODEL)"; \
+			$(if $(NI_OPKG_GROUP),echo "src/gz ni-addons-$(NI_OPKG_GROUP) $(BS_PACKAGE_OPKG_FEED_URL)/$(IPK_ABI)/$(NI_OPKG_GROUP)";) \
+		} > $(ROOTFS_DIR)$(sysconfdir)/opkg/ni-addons.conf; \
 	fi
 endif
 

@@ -15,6 +15,9 @@
 # and symbol versions of its own libraries.
 #
 # Optional:
+#   <PKG>_IPK_GROUP        YES: pack it, and the add-ons it needs, for the
+#                          group of boxes this one is in (NI_OPKG_GROUP in
+#                          package/pkg-configuration.mk), not for this box
 #   <PKG>_IPK_FILES        the files and directories of TARGET_DIR to pack,
 #                          instead of those from the list
 #   <PKG>_IPK_DLOPEN       sonames the files open with dlopen(): dealt with
@@ -33,6 +36,13 @@
 #
 # Afterwards the feed is brought up to date ('make ipk-feed'), once for the
 # add-on and those it needed; IPK_FEED=n leaves it out.
+#
+# Add-ons for a group of boxes (<PKG>_IPK_GROUP, or IPK_GROUP=y on the
+# command line) have the group as Architecture and go to its feed; their
+# dependencies are those of the image of the box they are built on, so all
+# boxes of the group need the same libraries in the image. Where a box has
+# one of the libraries in its image that another add-on of the group brings,
+# opkg takes the one of the image (ni-image provides it).
 #
 ################################################################################
 
@@ -53,9 +63,19 @@ IPK_FEED ?= y
 # with one toolchain share the add-ons
 IPK_ABI = $(call lazy-once,IPK_ABI,$$(shell $(SUPPORT_DIR)/scripts/ipk-abi.sh $(TARGET_CC)))
 
-# the .ipk go to the directory of the box for the ABI level, laid out as a
-# feed on the server: $(STAGING_DIR)/addons is what goes there
-IPK_SUBDIR = $(IPK_ABI)/$(BOXMODEL)
+# packing for the group of the box: on the command line, or when one of the
+# goals is the add-on of a package for the group; the add-ons it needs
+# get it from the environment
+IPK_GROUP ?= $(if $(strip $(foreach goal,$(filter %-ipk,$(MAKECMDGOALS)),\
+	$(filter YES,$($(call UPPERCASE,$(goal:%-ipk=%))_IPK_GROUP)))),y,n)
+export IPK_GROUP
+
+# the Architecture of the add-ons: the box model, or its group
+IPK_ARCH = $(if $(filter y,$(IPK_GROUP)),$(NI_OPKG_GROUP),$(BOXMODEL))
+
+# the .ipk go to the directory of the box or group for the ABI level, laid
+# out as a feed on the server: $(STAGING_DIR)/addons is what goes there
+IPK_SUBDIR = $(IPK_ABI)/$(IPK_ARCH)
 IPK_DIR = $(STAGING_DIR)/addons/$(IPK_SUBDIR)
 
 # what the root filesystem leaves out (rootfs-cleanup in make/target-rootfs.mk)
@@ -76,10 +96,12 @@ ipk-package-dir = $(or $(wildcard $(PACKAGE_DIR)/$(1)),$(firstword $(wildcard $(
 
 ipk-version = $(or $($(call UPPERCASE,$(1))_IPK_VERSION),$($(call UPPERCASE,$(1))_VERSION),0)-$(IMAGE_DATE)
 
-ipk-file = $(IPK_DIR)/$(1)_$(call ipk-version,$(1))_$(BOXMODEL).ipk
+ipk-file = $(IPK_DIR)/$(1)_$(call ipk-version,$(1))_$(IPK_ARCH).ipk
 
 define ipk-package # (pkg)
-	@$(call MESSAGE,"Packing $(1) as .ipk")
+	@$(call MESSAGE,"Packing $(1) as .ipk for $(IPK_ARCH)")
+	@test -n "$(IPK_ARCH)" || \
+		{ echo "$(BOXMODEL) is in no group of boxes for add-ons (NI_OPKG_GROUP)"; false; }
 	@test -f $(ROOTFS_OPKG_STATUS) || \
 		{ echo "$(ROOTFS_OPKG_STATUS) is missing; build the image first"; false; }
 	@test -n "$(IPK_ABI)" || \
@@ -126,7 +148,7 @@ define ipk-package # (pkg)
 	{ \
 		echo "Package: $(1)"; \
 		echo "Version: $(call ipk-version,$(1))"; \
-		echo "Architecture: $(BOXMODEL)"; \
+		echo "Architecture: $(IPK_ARCH)"; \
 		echo "Section: $(or $($(call UPPERCASE,$(1))_IPK_SECTION),optional)"; \
 		echo "Maintainer: $(MAINTAINER)"; \
 		echo "Installed-Size: $$(du -sk $(IPK_BUILD_DIR)/$(1)/data | cut -f1)"; \
@@ -171,9 +193,12 @@ endif
 
 # 'make ipk-feed': the opkg feed of the box for the ABI level in
 # $(IPK_DIR), where the add-ons are packed to: only the newest .ipk of each
-# stays, and the index is written
+# stays, and the index is written; 'make ipk-feed IPK_GROUP=y' the one of
+# its group
 ipk-feed:
-	$(SUPPORT_DIR)/scripts/ipk-feed.sh $(IPK_DIR) $(BOXMODEL)
+	@test -n "$(IPK_ARCH)" || \
+		{ echo "$(BOXMODEL) is in no group of boxes for add-ons (NI_OPKG_GROUP)"; false; }
+	$(SUPPORT_DIR)/scripts/ipk-feed.sh $(IPK_DIR) $(IPK_ARCH)
 	@$(call MESSAGE,"Feed $(IPK_SUBDIR): $$(grep -c '^Package: ' $(IPK_DIR)/Packages) add-ons")
 
 PHONY += ipk-feed
