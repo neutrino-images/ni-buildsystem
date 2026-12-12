@@ -99,6 +99,7 @@ LOCAL_DIR     = $(BASE_DIR)/local
 STAGING_DIR   = $(BASE_DIR)/staging
 IMAGE_DIR     = $(STAGING_DIR)/images
 UPDATE_DIR    = $(STAGING_DIR)/updates
+ADDONS_DIR    = $(STAGING_DIR)/addons
 CROSS_BASE    = $(BASE_DIR)/cross
 CROSS_DIR    ?= $(CROSS_BASE)/$(TARGET_ARCH)-$(TARGET_OS)-$(KERNEL_VERSION)
 PACKAGE_DIR   = $(BASE_DIR)/package

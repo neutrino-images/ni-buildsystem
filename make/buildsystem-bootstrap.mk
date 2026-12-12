@@ -55,6 +55,12 @@ BOOTSTRAP += $(BUILD_DIR)
 BOOTSTRAP += $(STAGING_DIR)
 BOOTSTRAP += $(IMAGE_DIR)
 BOOTSTRAP += $(UPDATE_DIR)
+# the feeds of the .ipk add-ons (package/pkg-ipk.mk); the directories of
+# ABI level, box and group in it come when an add-on is packed, as the ABI
+# level is known only once the toolchain is there
+ifeq ($(NI_OPKG),y)
+  BOOTSTRAP += $(ADDONS_DIR)
+endif
 BOOTSTRAP += host-tools
 
 # target related
@@ -126,7 +132,8 @@ $(DEPS_DIR) \
 $(BUILD_DIR) \
 $(STAGING_DIR) \
 $(IMAGE_DIR) \
-$(UPDATE_DIR):
+$(UPDATE_DIR) \
+$(ADDONS_DIR):
 	$(INSTALL) -d $(@)
 
 $(CROSS_BASE_GIT) \

@@ -74,9 +74,9 @@ export IPK_GROUP
 IPK_ARCH = $(if $(filter y,$(IPK_GROUP)),$(NI_OPKG_GROUP),$(BOXMODEL))
 
 # the .ipk go to the directory of the box or group for the ABI level, laid
-# out as a feed on the server: $(STAGING_DIR)/addons is what goes there
+# out as a feed on the server: $(ADDONS_DIR) is what goes there
 IPK_SUBDIR = $(IPK_ABI)/$(IPK_ARCH)
-IPK_DIR = $(STAGING_DIR)/addons/$(IPK_SUBDIR)
+IPK_DIR = $(ADDONS_DIR)/$(IPK_SUBDIR)
 
 # what the root filesystem leaves out (rootfs-cleanup in make/target-rootfs.mk)
 IPK_FILES_EXCLUDE = \
