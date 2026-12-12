@@ -39,7 +39,11 @@ openhbbtvbrowser: | $(TARGET_DIR)
 
 # 'make openhbbtvbrowser-ipk': the browser as add-on for opkg
 # (package/pkg-ipk.mk); Qt, NSS and what else the image lacks come as
-# add-ons of their own, from the packages that installed them
+# add-ons of their own, from the packages that installed them. They are
+# packed for the group of boxes with the GL driver of this one (v3d or
+# mali), as Qt is built against it: one build on a box of each group
+# serves all boxes of it.
+OPENHBBTVBROWSER_IPK_GROUP = YES
 
 # chromium opens these with dlopen(): libudev for the input devices, the
 # NSS modules for certificates
