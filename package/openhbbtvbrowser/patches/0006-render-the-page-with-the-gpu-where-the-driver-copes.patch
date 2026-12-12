@@ -1,0 +1,50 @@
+From: Claude Code <noreply@anthropic.com>
+Subject: [PATCH] render the page with the GPU where the driver copes
+
+Chromium's GPU rendering crashed the Broadcom GL driver (ZDF, a few
+seconds after its video starts): libv3ddriver.so segfaults in
+glInvalidateFramebuffer, which chromium calls for glDiscardFramebufferEXT.
+Its driver bug workaround disable_discard_framebuffer, given as switch,
+leaves the call out. Builds with GPU_RENDERING (the Broadcom boxes)
+render with GLES, others in software; OPENHBBTVBROWSER_GPU=0/1 overrides.
+---
+diff --git a/main.cpp b/main.cpp
+index 452b236..2e6f0e4 100644
+--- a/main.cpp
++++ b/main.cpp
+@@ -74,6 +74,35 @@ int main(int argc, char *argv[])
+     // the browser runs as root, where chromium refuses its sandbox
+     if (qgetenv("QTWEBENGINE_DISABLE_SANDBOX").isNull())
+         qputenv("QTWEBENGINE_DISABLE_SANDBOX", "1");
++    // chromium renders the page with GLES where the build says the driver
++    // copes (GPU_RENDERING, Broadcom boxes), else in software, shown through
++    // Qt only; OPENHBBTVBROWSER_GPU=0/1 overrides, a --disable-gpu in
++    // QTWEBENGINE_CHROMIUM_FLAGS means software as well
++#ifndef GPU_RENDERING
++#define GPU_RENDERING 0
++#endif
++    QByteArray chromiumFlags = qgetenv("QTWEBENGINE_CHROMIUM_FLAGS");
++    const QByteArray gpuEnv = qgetenv("OPENHBBTVBROWSER_GPU");
++    bool gpu = gpuEnv.isEmpty() ? GPU_RENDERING : gpuEnv != "0";
++    if (chromiumFlags.split(' ').contains("--disable-gpu"))
++        gpu = false;
++    if (gpu)
++        // the Broadcom driver is on no list chromium knows: without
++        // --ignore-gpu-blocklist it falls back to software silently.
++        // Its glInvalidateFramebuffer crashes (SIGSEGV in libv3ddriver.so =
++        // libGLESv2, hd51 driver 20250217), called by the in-process GPU
++        // thread for glDiscardFramebufferEXT (GLES2DecoderImpl::
++        // HandleDiscardFramebufferEXTImmediate -> InvalidateFramebufferImpl;
++        // ZDF a few seconds after its video started). chromium takes the
++        // names of its driver bug workarounds as switches: with
++        // --disable_discard_framebuffer it leaves the call out
++        chromiumFlags += " --ignore-gpu-blocklist --enable-gpu-rasterization --disable_discard_framebuffer";
++    else if (!chromiumFlags.split(' ').contains("--disable-gpu"))
++        chromiumFlags += " --disable-gpu";
++    qputenv("QTWEBENGINE_CHROMIUM_FLAGS", chromiumFlags.trimmed());
++    // chromium renders into textures Qt composites: the GL contexts have to
++    // share, set before the QApplication is made
++    QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
+ #endif
+ 
+     QCoreApplication::setOrganizationName(QLatin1String("Qt"));

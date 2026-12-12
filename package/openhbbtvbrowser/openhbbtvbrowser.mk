@@ -23,6 +23,14 @@ OPENHBBTVBROWSER_CONF_OPTS += \
 	DEFINES+=EGLFS_DEFAULT_HEIGHT=1080
 endif
 
+# chromium renders with GLES on the Broadcom boxes (eglfs_nxpl, patch 0006:
+# works around the crash of their driver in glInvalidateFramebuffer); the
+# Mali driver of the hd6x boxes is untested with it: software there.
+# OPENHBBTVBROWSER_GPU=0/1 in the environment overrides on the box
+ifeq ($(BOXMODEL),$(filter $(BOXMODEL),hd51 bre2ze4k h7 e4hdultra protek4k))
+OPENHBBTVBROWSER_CONF_OPTS += DEFINES+=GPU_RENDERING=1
+endif
+
 # the browser, and the neutrino plugin that starts it with the application
 # of the AIT of the current channel
 define OPENHBBTVBROWSER_INSTALL_CMDS
