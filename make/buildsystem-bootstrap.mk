@@ -55,11 +55,9 @@ BOOTSTRAP += $(BUILD_DIR)
 BOOTSTRAP += $(STAGING_DIR)
 BOOTSTRAP += $(IMAGE_DIR)
 BOOTSTRAP += $(UPDATE_DIR)
-# the feeds of the .ipk add-ons (package/pkg-ipk.mk); the directories of
-# ABI level, box and group in it come when an add-on is packed, as the ABI
-# level is known only once the toolchain is there
+# the feeds of the .ipk add-ons (package/pkg-ipk.mk)
 ifeq ($(NI_OPKG),y)
-  BOOTSTRAP += $(ADDONS_DIR)
+  BOOTSTRAP += addons-dirs
 endif
 BOOTSTRAP += host-tools
 
@@ -135,6 +133,18 @@ $(IMAGE_DIR) \
 $(UPDATE_DIR) \
 $(ADDONS_DIR):
 	$(INSTALL) -d $(@)
+
+# the feeds of the add-ons of the box and of its group, for the ABI level
+# of the toolchain: in the recipe, not as a prerequisite, so the ABI level
+# is worked out when the toolchain is there ('make crosstool' builds it in
+# the same run, before its 'clean')
+addons-dirs: | $(ADDONS_DIR)
+	$(if $(IPK_ABI),\
+		$(INSTALL) -d $(ADDONS_DIR)/$(IPK_ABI)/$(BOXMODEL) \
+			$(if $(NI_OPKG_GROUP),$(ADDONS_DIR)/$(IPK_ABI)/$(NI_OPKG_GROUP)),\
+		@echo "addons-dirs: no ABI level without the toolchain, skipped")
+
+PHONY += addons-dirs
 
 $(CROSS_BASE_GIT) \
 $(HOST_DIR_GIT) \
