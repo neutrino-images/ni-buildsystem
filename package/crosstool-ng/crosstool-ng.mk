@@ -47,13 +47,6 @@ ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd1))
 
 # crosstool-ng for cst hd1 uses external gcc-linaro 4.9
 GCC_LINARO_VERSION = 4.9-2017.01
-GCC_LINARO_SOURCE = gcc-linaro-$(GCC_LINARO_VERSION).tar.xz
-GCC_LINARO_SITE = https://releases.linaro.org/components/toolchain/gcc-linaro/$(GCC_LINARO_VERSION)
-
-define CROSSTOOL_NG_DOWNLOAD_LINARO_4_9
-	$(GET_ARCHIVE) $(DL_DIR) $(GCC_LINARO_SITE)/$(GCC_LINARO_SOURCE)
-endef
-CROSSTOOL_NG_POST_DOWNLOAD_HOOKS += CROSSTOOL_NG_DOWNLOAD_LINARO_4_9
 
 endif
 
@@ -69,6 +62,16 @@ CROSSTOOL_NG_EXPORT += \
 GCC_LINARO_VERSION = 6.3-2017.02
 
 endif
+
+# releases.linaro.org is shut down; crosstool-ng finds the tarball
+# from our archives in DL_DIR (CT_LOCAL_TARBALLS_DIR)
+GCC_LINARO_SOURCE = gcc-linaro-$(GCC_LINARO_VERSION).tar.xz
+GCC_LINARO_SITE = $(NI_SERVER)/archives
+
+define CROSSTOOL_NG_DOWNLOAD_LINARO
+	$(GET_ARCHIVE) $(DL_DIR) $(GCC_LINARO_SITE)/$(GCC_LINARO_SOURCE)
+endef
+CROSSTOOL_NG_POST_DOWNLOAD_HOOKS += CROSSTOOL_NG_DOWNLOAD_LINARO
 
 define CROSSTOOL_NG_INSTALL_PATCHES
 	$(INSTALL_COPY) $(PKG_PATCHES_DIR)/$(CROSSTOOL_NG_VERSION)-gcc/$(GCC_LINARO_VERSION)/* \
