@@ -62,7 +62,7 @@ ifeq ($(BOXTYPE),coolstream)
     NEUTRINO_PLUGINS_CONF_OPTS += \
 	--disable-spiegel_tv_doc \
 	--disable-sysinfo \
-	--disable-tierwelt_tv
+	--disable-tierwelt
   endif
   NEUTRINO_PLUGINS_CONF_OPTS += \
 	--disable-showiframe \
