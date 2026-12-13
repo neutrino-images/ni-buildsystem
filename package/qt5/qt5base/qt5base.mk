@@ -10,6 +10,9 @@ QT5BASE_DIR = qtbase-$(QT5BASE_VERSION)
 QT5BASE_SOURCE = qtbase-$(QT5BASE_VERSION).tar.bz2
 QT5BASE_SITE = $(QT5_SITE)/qtbase/-/archive/$(QT5BASE_VERSION)
 
+# the commit is of Qt $(QT5_VERSION), the version of the add-on
+QT5BASE_IPK_VERSION = $(QT5_VERSION)
+
 QT5BASE_DEPENDENCIES = zlib openssl freetype fontconfig harfbuzz libpng libjpeg-turbo
 
 # EGL/GLES through the Broadcom Nexus platform layer (eglfs_nxpl)

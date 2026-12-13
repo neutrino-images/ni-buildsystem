@@ -59,8 +59,5 @@ OPENHBBTVBROWSER_IPK_DLOPEN = \
 	libudev.so.1 \
 	libsoftokn3.so libfreebl3.so libfreeblpriv3.so libnssckbi.so libnssdbm3.so
 
-# the version is a commit of oe-alliance's repository, which opkg cannot
-# compare; the date of the build orders the add-ons
-OPENHBBTVBROWSER_IPK_VERSION = 0
 OPENHBBTVBROWSER_IPK_SECTION = neutrino-plugin
 OPENHBBTVBROWSER_IPK_DESCRIPTION = HbbTV browser (Qt WebEngine, openhbbtvbrowser $(OPENHBBTVBROWSER_VERSION))
