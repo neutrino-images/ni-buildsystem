@@ -60,4 +60,4 @@ OPENHBBTVBROWSER_IPK_DLOPEN = \
 	libsoftokn3.so libfreebl3.so libfreeblpriv3.so libnssckbi.so libnssdbm3.so
 
 OPENHBBTVBROWSER_IPK_SECTION = neutrino-plugin
-OPENHBBTVBROWSER_IPK_DESCRIPTION = HbbTV browser (Qt WebEngine, openhbbtvbrowser $(OPENHBBTVBROWSER_VERSION))
+OPENHBBTVBROWSER_IPK_DESCRIPTION = HbbTV browser (Qt WebEngine)
