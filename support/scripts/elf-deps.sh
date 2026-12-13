@@ -3,7 +3,9 @@
 # elf-deps.sh provides READELF DIR...
 #   What the shared libraries directly in the DIRs provide to the dynamic
 #   linker: their sonames, and their symbol versions as <soname>:<version>.
-#   A library without a soname counts with its file name.
+#   A library without a soname counts with its file name, and with the
+#   names of the links to it in the DIRs: what links against such a link
+#   (-lEGL for libEGL.so -> libv3ddriver.so) needs the name of the link.
 #
 # elf-deps.sh needs READELF FILE...
 #   What the ELF FILEs need from the dynamic linker: the sonames of their
@@ -28,14 +30,52 @@ is_elf()
 	[ "$magic" = $'\177ELF' ]
 }
 
+soname()
+{
+	$readelf -d "$1" 2>/dev/null | sed -n 's/.*(SONAME).*\[\(.*\)\]/\1/p'
+}
+
+# the file a link in DIR points to, within the tree DIR is in: an absolute
+# target is taken from the root of that tree, not of the build host
+link_target()
+{
+	local dir=$1 link=$2 root target
+	root=${dir%/usr/lib}
+	root=${root%/lib}
+	target=$(readlink "$link") || return 1
+	case "$target" in
+		/*) target=$root$target ;;
+		*) target=$dir/$target ;;
+	esac
+	# links to links, up to a few
+	local n=0
+	while [ -L "$target" ] && [ $n -lt 8 ]; do
+		link=$target
+		target=$(readlink "$link") || return 1
+		case "$target" in
+			/*) target=$root$target ;;
+			*) target=${link%/*}/$target ;;
+		esac
+		n=$((n + 1))
+	done
+	echo "$target"
+}
+
 provides()
 {
-	local dir f soname
+	local dir f soname target
 	for dir; do
 		[ -d "$dir" ] || continue
 		for f in "$dir"/*; do
-			[ -f "$f" ] && [ ! -L "$f" ] && is_elf "$f" || continue
-			soname=$($readelf -d "$f" 2>/dev/null | sed -n 's/.*(SONAME).*\[\(.*\)\]/\1/p')
+			if [ -L "$f" ]; then
+				case "${f##*/}" in *.so|*.so.*) ;; *) continue ;; esac
+				target=$(link_target "$dir" "$f") || continue
+				[ -f "$target" ] && is_elf "$target" || continue
+				[ -z "$(soname "$target")" ] && echo "${f##*/}"
+				continue
+			fi
+			[ -f "$f" ] && is_elf "$f" || continue
+			soname=$(soname "$f")
 			if [ -z "$soname" ]; then
 				case "${f##*/}" in
 					*.so|*.so.*) soname=${f##*/} ;;
