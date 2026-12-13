@@ -15,7 +15,14 @@
 #
 # Prints one line per result:
 #   ipk <pkg>      a package to pack as add-on of its own
-#   depends <dep>  a dependency of SELF (a soname, or <soname>:<version>)
+#   depends <dep>  a dependency of SELF: on the image a soname, or
+#                  <soname>:<version>; on another add-on its package
+#                  name, once, whatever SELF needs of it
+#
+# The name of the add-on, not each of its sonames and symbol versions: opkg
+# resolves each entry of Depends on its own, and one add-on satisfying
+# several of them makes it say "Breaking circular dependency" for each but
+# the first.
 #
 # DLOPEN are sonames the add-on opens with dlopen(), which no NEEDED entry
 # names; they count as needed too, but one that is nowhere is only left
@@ -65,6 +72,7 @@ owner()
 
 owners=" "
 owned=" "
+declare -A owner_of
 while :; do
 	# needed sonames that neither DATA, the image nor another add-on provides
 	missing=$(comm -23 <(data_needs | grep -v ':') \
@@ -75,6 +83,7 @@ while :; do
 		if [ -n "$pkg" ]; then
 			case "$owners" in *" $pkg "*) ;; *) owners="$owners$pkg " ;; esac
 			owned="$owned$so "
+			owner_of[$so]=$pkg
 			echo "ipk-libs.sh: $so comes from $pkg" >&2
 			continue
 		fi
@@ -118,5 +127,9 @@ if [ -n "$unmet" ]; then
 fi
 
 for pkg in $owners; do echo "ipk $pkg"; done
-printf '%s\n' "$depends" | grep -v '^$' | sed 's/^/depends /'
+# on another add-on by its name, on the image by soname and symbol version
+printf '%s\n' "$depends" | grep -v '^$' | while IFS= read -r d; do
+	so=${d%%:*}
+	echo "${owner_of[$so]:-$d}"
+done | sort -u | sed 's/^/depends /'
 exit 0
