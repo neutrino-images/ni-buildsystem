@@ -64,7 +64,9 @@ IPK_FEED ?= y
 # the ABI level of the image and its add-ons, from the gcc and glibc version
 # of the toolchain, e.g. gcc16.2.0-glibc2.44 (ipk-abi.sh): all images built
 # with one toolchain share the add-ons
-IPK_ABI = $(call lazy-once,IPK_ABI,$$(shell $(SUPPORT_DIR)/scripts/ipk-abi.sh $(TARGET_CC)))
+# (with PATH, which has the toolchain: make before 4.4 runs $(shell) with
+# the PATH it was started with, not the one of the makefiles)
+IPK_ABI = $(call lazy-once,IPK_ABI,$$(shell PATH='$(PATH)' $(SUPPORT_DIR)/scripts/ipk-abi.sh $(TARGET_CC)))
 
 # packing for the group of the box: on the command line, or when one of the
 # goals is the add-on of a package for the group; the add-ons it needs
