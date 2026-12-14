@@ -87,6 +87,11 @@ else
   NEUTRINO_CONF_OPTS += --with-boxmodel=$(BOXMODEL)
 endif
 
+NEUTRINO_DEPENDENCIES += libstb-hal
+NEUTRINO_CONF_OPTS += \
+	--with-stb-hal-includes=$(SOURCE_DIR)/$(LIBSTB_HAL_FLAVOUR)/include \
+	--with-stb-hal-build=$(LIBSTB_HAL_OBJ_DIR)
+
 ifeq ($(BOXTYPE),coolstream)
   NEUTRINO_DEPENDENCIES += coolstream-drivers
   NEUTRINO_DEPENDENCIES += coolstream-libs
@@ -101,33 +106,15 @@ ifeq ($(BOXTYPE),coolstream)
 
   NEUTRINO_CONF_OPTS += --disable-aitscan
 
-  # the libstb-hal of ni and tc holds libcoolstream's headers and
-  # get_hwcaps(); the libstb-hal of tuxbox does not know the coolstream
-  # boxes, so for it nothing changes
-  ifneq ($(filter $(BS_PACKAGE_NEUTRINO_FLAVOUR),ni tc),)
-    NEUTRINO_DEPENDENCIES += libstb-hal
-    NEUTRINO_CONF_OPTS += \
-	--with-stb-hal-includes=$(SOURCE_DIR)/$(LIBSTB_HAL_FLAVOUR)/include \
-	--with-stb-hal-build=$(LIBSTB_HAL_OBJ_DIR)
-  endif
-
 else
-  NEUTRINO_DEPENDENCIES += libstb-hal
-  NEUTRINO_CONF_OPTS += \
-	--with-stb-hal-includes=$(SOURCE_DIR)/$(LIBSTB_HAL_FLAVOUR)/include \
-	--with-stb-hal-build=$(LIBSTB_HAL_OBJ_DIR)
-
   NEUTRINO_DEPENDENCIES += graphlcd-base
   NEUTRINO_CONF_OPTS += --enable-graphlcd
 
   # WebP pictures in the picture viewer (configure finds it with pkg-config)
   NEUTRINO_DEPENDENCIES += libwebp
 
-  # tuxbox-neutrino has no Python API
-  ifneq ($(filter $(BS_PACKAGE_NEUTRINO_FLAVOUR),ni tc),)
-    NEUTRINO_DEPENDENCIES += python3
-    NEUTRINO_CONF_OPTS += --enable-python
-  endif
+  NEUTRINO_DEPENDENCIES += python3
+  NEUTRINO_CONF_OPTS += --enable-python
 
   ifeq ($(BOXTYPE),armbox)
     #NEUTRINO_CONF_OPTS += --disable-arm-acc
@@ -178,8 +165,15 @@ else
   NEUTRINO_CONF_OPTS += --enable-flac
 endif
 
+# MCP: ni-neutrino and tc-neutrino serve it from the web server of their web
+# interface, so their configure refuses it with --disable-ni-web;
+# tuxbox-neutrino serves it from nhttpd
+ifeq ($(BS_PACKAGE_NEUTRINO_MCP),y)
+  NEUTRINO_CONF_OPTS += --enable-mcp
+endif
+
 # what only ni-neutrino and its fork tc-neutrino have: the web interface and
-# API docs, MCP, PythonAPI (above) and SoftCSA; tuxbox-neutrino brings its
+# API docs, the QR code for MCP and SoftCSA; tuxbox-neutrino brings its
 # own web interface
 ifneq ($(filter $(BS_PACKAGE_NEUTRINO_FLAVOUR),ni tc),)
 
@@ -210,10 +204,9 @@ ifneq ($(filter $(BS_PACKAGE_NEUTRINO_FLAVOUR),ni tc),)
     NEUTRINO_CONF_OPTS += --disable-ni-web
   endif
 
-  # outside the web server block, so configure refuses it without one
   ifeq ($(BS_PACKAGE_NEUTRINO_MCP),y)
-    NEUTRINO_CONF_OPTS += --enable-mcp
-    # the QR code the KI area draws for two-factor sign-in
+    # the QR code the KI area of the web interface draws for two-factor
+    # sign-in; --enable-mcp itself is above, for every flavour
     NEUTRINO_DEPENDENCIES += qrcode-generator
   endif
 
