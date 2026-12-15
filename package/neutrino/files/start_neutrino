@@ -27,7 +27,10 @@ case "$(get_boxmodel)" in
 esac
 
 # libstb-hal's debug output (HAL_DEBUG) as set in Neutrino's menu, read
-# anew before each start; a HAL_DEBUG the script was started with wins
+# anew before each start; a HAL_DEBUG the script was started with wins.
+# NEUTRINO_HAL_DEBUG_FROM_SETTINGS marks a mask handed on from the settings,
+# so that neutrino's restart from the menu replaces it with the one the
+# settings hold then, and keeps a HAL_DEBUG set from elsewhere.
 HAL_DEBUG_ENV="${HAL_DEBUG-}"
 
 set_hal_debug() {
@@ -44,9 +47,10 @@ set_hal_debug() {
 
 	if [ "$hal_debug" -gt 0 ]; then
 		export HAL_DEBUG=$(printf '0x%x' "$hal_debug")
+		export NEUTRINO_HAL_DEBUG_FROM_SETTINGS=1
 		LOGINFO "libstb-hal debug output enabled (HAL_DEBUG=$HAL_DEBUG)"
 	else
-		unset HAL_DEBUG
+		unset HAL_DEBUG NEUTRINO_HAL_DEBUG_FROM_SETTINGS
 	fi
 }
 
