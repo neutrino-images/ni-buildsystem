@@ -12,6 +12,11 @@ CROSSTOOL_NG_SITE_METHOD = git
 
 CROSSTOOL_NG_DEPENDENCIES = kernel-tarball kernel-headers
 
+# glibc 2.29 and newer needs python 3 to build, and the configure of
+# crosstool-ng allows such a glibc only with it; 'make init' builds the
+# toolchain before host-tools, so it comes from here, not from the build host
+CROSSTOOL_NG_DEPENDENCIES += host-python3
+
 CROSSTOOL_NG_CONFIG = $(PKG_FILES_DIR)/crosstool-ng-$(BOXTYPE).config
 CROSSTOOL_NG_BUILD_CONFIG = $(PKG_BUILD_DIR)/.config
 
