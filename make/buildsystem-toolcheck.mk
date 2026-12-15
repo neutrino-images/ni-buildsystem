@@ -6,15 +6,11 @@
 TOOLCHECK  =
 
 TOOLCHECK += find-git
-TOOLCHECK += find-svn
-TOOLCHECK += find-hg
-TOOLCHECK += find-cvs
 
 TOOLCHECK += find-curl
 TOOLCHECK += find-wget
 
 TOOLCHECK += find-tar
-TOOLCHECK += find-lzma
 TOOLCHECK += find-zip
 TOOLCHECK += find-unzip
 TOOLCHECK += find-bzip2
@@ -26,6 +22,7 @@ TOOLCHECK += find-grep
 TOOLCHECK += find-sed
 TOOLCHECK += find-find
 TOOLCHECK += find-bc
+TOOLCHECK += find-file
 TOOLCHECK += find-tput
 
 TOOLCHECK += find-g++
@@ -40,7 +37,6 @@ TOOLCHECK += find-patch
 TOOLCHECK += find-pkg-config
 TOOLCHECK += find-gettextize
 TOOLCHECK += find-autopoint
-TOOLCHECK += find-intltoolize
 TOOLCHECK += find-gtkdocize
 
 TOOLCHECK += find-gperf

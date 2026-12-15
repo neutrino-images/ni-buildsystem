@@ -1,34 +1,52 @@
 # NI \o/ - Neutrino-Images Buildsystem #
 
 ## Für die Einrichtung unter Debian sind folgende Pakete nötig
+
+### Versionsverwaltung
 ```bash
-apt-get install git subversion mercurial cvs
+apt-get install git
 ```
+
+### Download
 ```bash
 apt-get install curl wget
 ```
-```bash
-apt-get install tar lzma zip unzip bzip2 gzip xz-utils
-```
-```bash
-apt-get install gawk grep sed findutils bc ncurses-bin
-```
-```bash
-apt-get install build-essential ccache automake autoconf libtool libtool-bin
-```
-```bash
-apt-get install patch pkg-config gettext autopoint intltool gtk-doc-tools
-```
-```bash
-apt-get install gperf bison help2man texinfo flex libncurses-dev
-```
-```bash
-apt-get install libltdl-dev libglib2.0-dev libssl-dev libcurl4-openssl-dev
 
+### Archive und Kompression
+```bash
+apt-get install tar zip unzip bzip2 gzip xz-utils
 ```
 
-Zusätzlich für QtWebEngine (openhbbtvbrowser):
-ein 32-Bit-fähiger Host-Compiler für den V8-Snapshot von 32-Bit-ARM
+### Shell-Werkzeuge
+```bash
+apt-get install gawk grep sed findutils bc file ncurses-bin
+```
+
+### Build-Werkzeuge
+```bash
+apt-get install build-essential ccache automake autoconf libtool libtool-bin \
+	patch pkg-config
+```
+
+### Parser- und Scanner-Generatoren
+```bash
+apt-get install gperf bison flex
+```
+
+### Übersetzungen und Dokumentation
+```bash
+apt-get install gettext autopoint gtk-doc-tools help2man texinfo
+```
+
+### Bibliotheken
+```bash
+apt-get install libncurses-dev libglib2.0-dev libssl-dev
+```
+
+### Optional
+
+QtWebEngine (openhbbtvbrowser): ein 32-Bit-fähiger Host-Compiler für den
+V8-Snapshot von 32-Bit-ARM
 ```bash
 apt-get install g++-multilib
 ```
