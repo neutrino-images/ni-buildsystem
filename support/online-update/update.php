@@ -59,6 +59,24 @@ if ($revision == 1) // libstb-hal
 		$boxseries = "hd5x";
 		$boxmodel = "protek4k";
 	}
+	elseif ($boxname == "os mini 4k")
+	{
+		$boxtype_sc = "arm";
+		$boxseries = "edision4k";
+		$boxmodel = "osmini4k";
+	}
+	elseif ($boxname == "os mio 4k")
+	{
+		$boxtype_sc = "arm";
+		$boxseries = "edision4k";
+		$boxmodel = "osmio4k";
+	}
+	elseif ($boxname == "os mio+ 4k")
+	{
+		$boxtype_sc = "arm";
+		$boxseries = "edision4k";
+		$boxmodel = "osmio4kplus";
+	}
 	elseif ($boxname == "hd60")
 	{
 		$boxtype_sc = "arm";
