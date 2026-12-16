@@ -59,6 +59,14 @@ GDB_MAKE_ENV += \
 GDB_CONF_ENV += gdb_cv_prfpregset_t_broken=no
 GDB_MAKE_ENV += gdb_cv_prfpregset_t_broken=no
 
+# gcc 15+ defaults to C23 and C++20: readline's old-style declarations fail
+# in C23, gdbsupport's allocator uses std::allocator::construct, gone in
+# C++20. gnu11 / gnu++11 (gdb 11 is C++11), which the gcc 4.9 and 6.3 of the
+# coolstream toolchains know too.
+GDB_CONF_ENV += \
+	CFLAGS="$(TARGET_CFLAGS) -std=gnu11" \
+	CXXFLAGS="$(TARGET_CXXFLAGS) -std=gnu++11"
+
 GDB_CONF_OPTS = \
 	--datarootdir=$(REMOVE_datarootdir) \
 	--disable-binutils \
