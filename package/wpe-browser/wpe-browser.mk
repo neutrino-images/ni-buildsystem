@@ -1,0 +1,43 @@
+################################################################################
+#
+# wpe-browser
+#
+################################################################################
+
+# HbbTV browser on WPE WebKit (github.com/TangoCash/wpe-browser): the
+# polyfill of openhbbtvbrowser, <video> on the receiver's player (neutrino's
+# /api/v1/hbbtv), GPU rendering through wpebackend-stb. Sources in
+# source/wpe-browser until the repository has a release to pin.
+WPE_BROWSER_VERSION = local
+WPE_BROWSER_DIR = wpe-browser
+WPE_BROWSER_SOURCE =
+WPE_BROWSER_SITE =
+
+WPE_BROWSER_DEPENDENCIES = wpewebkit wpebackend-stb
+
+WPE_BROWSER_SRC_DIR = $(SOURCE_DIR)/wpe-browser
+WPE_BROWSER_OBJ_DIR = $(BUILD_DIR)/wpe-browser-obj
+
+# the backend is a package of its own (other WPE browsers use it too)
+WPE_BROWSER_MAKE_OPTS = \
+	CC="$(TARGET_CC)" \
+	CFLAGS="$(TARGET_CFLAGS)" \
+	LDFLAGS="$(TARGET_LDFLAGS)" \
+	PKG_CONFIG="$(PKG_CONFIG)" \
+	BACKEND=installed \
+	PREFIX=$(prefix) \
+	B=$(WPE_BROWSER_OBJ_DIR)
+
+define WPE_BROWSER_BUILD_CMDS
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(WPE_BROWSER_SRC_DIR) $(WPE_BROWSER_MAKE_OPTS) all
+endef
+
+# the browser only: its neutrino plugin (neutrino/hbbtv.lua, 'make
+# install-wpe-browser-plugin') is the same hbbtv.lua as openhbbtvbrowser's, it comes
+# once wpe-browser replaces that
+define WPE_BROWSER_INSTALL_CMDS
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(WPE_BROWSER_SRC_DIR) $(WPE_BROWSER_MAKE_OPTS) install DESTDIR=$(TARGET_DIR)
+endef
+
+wpe-browser: | $(TARGET_DIR)
+	$(call generic-package,$(PKG_NO_DOWNLOAD) $(PKG_NO_EXTRACT) $(PKG_NO_PATCHES))
