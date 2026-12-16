@@ -1,0 +1,16 @@
+From: Claude Code <noreply@anthropic.com>
+Subject: [PATCH] output.h: include <cstdint>
+
+uint8_t is used without it; newer GCCs no longer pull it in through the
+other standard headers.
+---
+--- a/include/woff2/output.h
++++ b/include/woff2/output.h
+@@ -10,6 +10,7 @@
+ #define WOFF2_WOFF2_OUT_H_
+ 
+ #include <algorithm>
++#include <cstdint>
+ #include <cstring>
+ #include <memory>
+ #include <string>
