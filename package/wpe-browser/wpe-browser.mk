@@ -6,8 +6,9 @@
 
 # HbbTV browser on WPE WebKit (github.com/TangoCash/wpe-browser): the
 # polyfill of openhbbtvbrowser, <video> on the receiver's player (neutrino's
-# /api/v1/hbbtv), GPU rendering through wpebackend-stb. Sources in
-# source/wpe-browser until the repository has a release to pin.
+# /api/v1/hbbtv), GPU rendering through wpebackend-stb. Also libwpe-hbbtv
+# (static, <wpe-hbbtv/hbbtv.h>): the HbbTV view for other WPE browsers.
+# Sources in source/wpe-browser until the repository has a release to pin.
 WPE_BROWSER_VERSION = local
 WPE_BROWSER_DIR = wpe-browser
 WPE_BROWSER_SOURCE =
@@ -21,6 +22,7 @@ WPE_BROWSER_OBJ_DIR = $(BUILD_DIR)/wpe-browser-obj
 # the backend is a package of its own (other WPE browsers use it too)
 WPE_BROWSER_MAKE_OPTS = \
 	CC="$(TARGET_CC)" \
+	AR="$(TARGET_AR)" \
 	CFLAGS="$(TARGET_CFLAGS)" \
 	LDFLAGS="$(TARGET_LDFLAGS)" \
 	PKG_CONFIG="$(PKG_CONFIG)" \
