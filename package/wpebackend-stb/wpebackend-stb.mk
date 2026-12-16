@@ -9,11 +9,13 @@
 # 4K): an NXPL window on the graphics plane, scaled to the display, as
 # WPEBackend-rdk's bcm-nexus backend; HiSilicon (hd6x, Mali-450): a Mali
 # fbdev window on fb0, as Qt's eglfs_mali. Sources: backend/ of wpe-browser
-# (source/wpe-browser, see package/wpe-browser).
-WPEBACKEND_STB_VERSION = local
+# in source/wpe-browser, cloned or updated (git pull) before each build, as
+# package/wpe-browser does.
+WPEBACKEND_STB_VERSION = main
 WPEBACKEND_STB_DIR = wpebackend-stb
-WPEBACKEND_STB_SOURCE =
-WPEBACKEND_STB_SITE =
+WPEBACKEND_STB_SOURCE = wpe-browser
+WPEBACKEND_STB_SITE = $(TC_GITHUB)
+WPEBACKEND_STB_SITE_METHOD = ni-git
 
 WPEBACKEND_STB_DEPENDENCIES = libwpe glib2 libgles
 
@@ -45,4 +47,4 @@ define WPEBACKEND_STB_INSTALL_CMDS
 endef
 
 wpebackend-stb: | $(TARGET_DIR)
-	$(call generic-package,$(PKG_NO_DOWNLOAD) $(PKG_NO_EXTRACT) $(PKG_NO_PATCHES))
+	$(call generic-package,$(PKG_NO_EXTRACT) $(PKG_NO_PATCHES))

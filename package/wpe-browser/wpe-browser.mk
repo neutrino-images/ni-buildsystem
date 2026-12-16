@@ -8,11 +8,14 @@
 # polyfill of openhbbtvbrowser, <video> on the receiver's player (neutrino's
 # /api/v1/hbbtv), GPU rendering through wpebackend-stb. Also libwpe-hbbtv
 # (static, <wpe-hbbtv/hbbtv.h>): the HbbTV view for other WPE browsers.
-# Sources in source/wpe-browser until the repository has a release to pin.
-WPE_BROWSER_VERSION = local
+# Built from source/wpe-browser, which the download clones or updates
+# (git pull) before each build, as libstb-hal and neutrino; local changes
+# there are built as they are.
+WPE_BROWSER_VERSION = main
 WPE_BROWSER_DIR = wpe-browser
-WPE_BROWSER_SOURCE =
-WPE_BROWSER_SITE =
+WPE_BROWSER_SOURCE = wpe-browser
+WPE_BROWSER_SITE = $(TC_GITHUB)
+WPE_BROWSER_SITE_METHOD = ni-git
 
 WPE_BROWSER_DEPENDENCIES = wpewebkit wpebackend-stb
 
@@ -43,4 +46,4 @@ define WPE_BROWSER_INSTALL_CMDS
 endef
 
 wpe-browser: | $(TARGET_DIR)
-	$(call generic-package,$(PKG_NO_DOWNLOAD) $(PKG_NO_EXTRACT) $(PKG_NO_PATCHES))
+	$(call generic-package,$(PKG_NO_EXTRACT) $(PKG_NO_PATCHES))
