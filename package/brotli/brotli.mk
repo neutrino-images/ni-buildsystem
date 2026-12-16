@@ -4,9 +4,11 @@
 #
 ################################################################################
 
-BROTLI_VERSION = 1.1.0
+BROTLI_VERSION = 1.2.1
 BROTLI_DIR = brotli-$(BROTLI_VERSION)
-BROTLI_SOURCE = brotli-$(BROTLI_VERSION).tar.gz
+# not brotli-$(BROTLI_VERSION).tar.gz: that is python-brotli's PyPI archive
+# in $(DL_DIR); GitHub serves the tag under any file name
+BROTLI_SOURCE = libbrotli-$(BROTLI_VERSION).tar.gz
 BROTLI_SITE = $(call github,google,brotli,v$(BROTLI_VERSION))
 
 BROTLI_CONF_OPTS = \
