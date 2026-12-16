@@ -18,12 +18,13 @@ endef
 QT5WEBENGINE_POST_PATCH_HOOKS += QT5WEBENGINE_COPY_CHROMIUM
 
 # host: python 3 (host-python3), node (host-nodejs), ninja (host-ninja),
-# the system libraries for the host toolchain of chromium (host-nss,
-# host-libwebp, ..., as in Buildroot), gperf, bison, flex, the host dev
-# packages of the README and a 32-bit capable g++ (g++-multilib) for the
-# v8 snapshot of 32-bit ARM
+# gperf, bison, flex (host-gperf, host-bison, host-flex), the system
+# libraries for the host toolchain of chromium (host-nss, host-libwebp, ...,
+# as in Buildroot), the host dev packages of the README and a 32-bit capable
+# g++ (g++-multilib) for the v8 snapshot of 32-bit ARM
 QT5WEBENGINE_DEPENDENCIES = \
 	host-python3 host-nodejs host-ninja \
+	host-gperf host-bison host-flex \
 	host-nss host-libwebp host-freetype host-harfbuzz \
 	host-libjpeg-turbo host-libpng host-zlib \
 	qt5declarative qt5webchannel qt5webengine-chromium \

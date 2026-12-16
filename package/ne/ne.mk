@@ -9,7 +9,9 @@ NE_DIR = ne-$(NE_VERSION)
 NE_SOURCE = ne-$(NE_VERSION).tar.gz
 NE_SITE = $(call github,vigna,ne,refs/tags/$(NE_VERSION))
 
-NE_DEPENDENCIES = ncurses
+# the archive of the tag lacks the built documentation; doc/makefile and
+# src/makefile run makeinfo
+NE_DEPENDENCIES = ncurses host-texinfo
 
 # suppress annoying warnings: @noindent is useless inside of a paragraph
 define NE_PATCH_MAKEFILE

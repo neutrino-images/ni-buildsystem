@@ -28,14 +28,9 @@ apt-get install build-essential ccache automake autoconf libtool libtool-bin \
 	patch pkg-config
 ```
 
-### Parser- und Scanner-Generatoren
-```bash
-apt-get install gperf bison flex
-```
-
 ### Übersetzungen und Dokumentation
 ```bash
-apt-get install gettext autopoint gtk-doc-tools help2man texinfo
+apt-get install gettext autopoint gtk-doc-tools
 ```
 
 ### Bibliotheken

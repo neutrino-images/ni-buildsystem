@@ -39,12 +39,6 @@ TOOLCHECK += find-gettextize
 TOOLCHECK += find-autopoint
 TOOLCHECK += find-gtkdocize
 
-TOOLCHECK += find-gperf
-TOOLCHECK += find-bison
-TOOLCHECK += find-help2man
-TOOLCHECK += find-makeinfo
-TOOLCHECK += find-flex
-
 find-%:
 	@TOOL=$(patsubst find-%,%,$(@)); which $$TOOL $(if $(VERBOSE),,>/dev/null) || \
 		{ $(call WARNING,"Warning",": required tool $$TOOL missing."); false; }
