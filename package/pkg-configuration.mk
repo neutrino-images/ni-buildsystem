@@ -67,6 +67,7 @@ BS_PACKAGE_DMXCSA ?= y
 DMXCSA_BOXMODELS = \
 	hd51 bre2ze4k h7 e4hdultra protek4k \
 	hd60 hd61 multibox multiboxse \
+	osmini4k osmio4k osmio4kplus \
 	vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse vuduo \
 	apollo shiner kronos kronos_v2 nevis
 
@@ -81,7 +82,7 @@ endif
 # opkg and the .ipk add-ons (package/pkg-ipk.mk): on the boxes with room
 # for them; neutrino gets its package manager there
 NI_OPKG_BOXSERIES = \
-	hd5x hd6x \
+	hd5x hd6x edision4k \
 	vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse vuduo \
 	apollo shiner kronos kronos_v2 nevis
 

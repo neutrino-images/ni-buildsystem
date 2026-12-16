@@ -21,6 +21,9 @@ WPEBACKEND_STB_DEPENDENCIES = libwpe glib2 libgles
 
 ifeq ($(BOXMODEL),$(filter $(BOXMODEL),hd60 hd61 multibox multiboxse))
 WPEBACKEND_STB_PLATFORM = mali
+# the Edision driver (edision-libgles) has the v3dplatform layer, no Nexus
+else ifeq ($(BOXMODEL),$(filter $(BOXMODEL),osmini4k osmio4k osmio4kplus))
+WPEBACKEND_STB_PLATFORM = v3d
 else
 WPEBACKEND_STB_PLATFORM = nxpl
 endif

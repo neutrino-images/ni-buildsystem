@@ -22,6 +22,8 @@ TOOLCHECK += find-grep
 TOOLCHECK += find-sed
 TOOLCHECK += find-find
 TOOLCHECK += find-bc
+# headers_install of the 5.x kernels (Edision)
+TOOLCHECK += find-rsync
 TOOLCHECK += find-file
 TOOLCHECK += find-tput
 

@@ -7,7 +7,9 @@ LOGINFO "[$ACTION] processing $MDEV"
 MOUNTBASE=/mnt
 MOUNTPOINT="$MOUNTBASE/$MDEV"
 ROOTDEV=$(readlink /dev/root)
-BLOCKS="/sys/block/mmcblk0/mmcblk0p*/uevent"
+# the partitions of the disk of this one (mmcblk0, mmcblk1 on Edision)
+DISK=${MDEV%p*}
+BLOCKS="/sys/block/$DISK/${DISK}p*/uevent"
 KERNELDEV=""
 K_PARTNAME=""
 ROOTFSDEV=""

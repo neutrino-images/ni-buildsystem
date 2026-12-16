@@ -94,6 +94,9 @@ config.local:
 	@echo "  31)  Air Digital Zgemma H7"
 	@echo "  35)  AXAS E4HD 4K Ultra"
 	@echo "  36)  Protek 4K UHD"
+	@echo "  37)  Edision OS mini 4K"
+	@echo "  38)  Edision OS mio 4K"
+	@echo "  39)  Edision OS mio+ 4K"
 	@echo "  41)  VU+ Solo 4k"
 	@echo "  42)  VU+ Duo 4k"
 	@echo "  43)  VU+ Duo 4k SE"
@@ -120,6 +123,9 @@ config.local:
 		31)	boxmodel=h7;; \
 		35)	boxmodel=e4hdultra;; \
 		36)	boxmodel=protek4k;; \
+		37)	boxmodel=osmini4k;; \
+		38)	boxmodel=osmio4k;; \
+		39)	boxmodel=osmio4kplus;; \
 		41)	boxmodel=vusolo4k;; \
 		42)	boxmodel=vuduo4k;; \
 		43)	boxmodel=vuduo4kse;; \

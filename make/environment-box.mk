@@ -23,6 +23,14 @@
 #                /   |    \       /        \        /   |       |   \
 # BOXMODEL   hd51 bre2ze4k h7 e4hdultra protek4k hd60 hd61 multibox multiboxse
 
+# BOXTYPE                 armbox
+#                           |
+# BOXSERIES             edision4k
+#                           |
+# BOXFAMILY              bcm72604
+#                     /     |      \
+# BOXMODEL    osmini4k  osmio4k  osmio4kplus
+
 # BOXTYPE         armbox + ------ + ---- + -------- + ------- + ---- +
 #                /       |         \      \          \         \      \
 # BOXSERIES  vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse
@@ -89,6 +97,10 @@ ifneq ($(BOXSERIES),)
     BOXTYPE = armbox
     BOXFAMILY = bcm7252s
     BOXMODEL = vuuno4kse
+  else ifeq ($(BOXSERIES),edision4k)
+    BOXTYPE = armbox
+    BOXFAMILY = bcm72604
+    BOXMODEL = osmio4k
   else ifeq ($(BOXSERIES),vuduo)
     BOXTYPE = mipsbox
     BOXFAMILY = bcm7335
@@ -144,6 +156,7 @@ else ifneq ($(BOXFAMILY),)
     BOXTYPE = armbox
     BOXSERIES = vuzero4k
     BOXMODEL = vuzero4k
+    BOXFAMILY_AMBIGUOUS = vuzero4k osmini4k osmio4k osmio4kplus
   else ifeq ($(BOXFAMILY),bcm7335)
     BOXTYPE = mipsbox
     BOXSERIES = vuduo
@@ -183,6 +196,10 @@ else ifneq ($(BOXMODEL),)
     BOXTYPE = armbox
     BOXSERIES = hd6x
     BOXFAMILY = hi3798mv200
+  else ifeq ($(BOXMODEL),$(filter $(BOXMODEL),osmini4k osmio4k osmio4kplus))
+    BOXTYPE = armbox
+    BOXSERIES = edision4k
+    BOXFAMILY = bcm72604
   else ifeq ($(BOXMODEL),$(filter $(BOXMODEL),vusolo4k))
     BOXTYPE = armbox
     BOXSERIES = vusolo4k
@@ -263,6 +280,12 @@ else ifeq ($(BOXMODEL),multibox)
   BOXNAME = "Maxytec Multibox 4K"
 else ifeq ($(BOXMODEL),multiboxse)
   BOXNAME = "Maxytec Multibox SE 4K"
+else ifeq ($(BOXMODEL),osmini4k)
+  BOXNAME = "Edision OS mini 4K"
+else ifeq ($(BOXMODEL),osmio4k)
+  BOXNAME = "Edision OS mio 4K"
+else ifeq ($(BOXMODEL),osmio4kplus)
+  BOXNAME = "Edision OS mio+ 4K"
 else ifeq ($(BOXMODEL),vusolo4k)
   BOXNAME = "VU+ Solo 4K"
 else ifeq ($(BOXMODEL),vuduo4k)
@@ -285,6 +308,7 @@ BOXMODELS  = nevis apollo shiner kronos kronos_v2
 BOXMODELS += hd51 bre2ze4k h7
 BOXMODELS += e4hdultra protek4k
 BOXMODELS += hd60 hd61 multibox multiboxse
+BOXMODELS += osmini4k osmio4k osmio4kplus
 BOXMODELS += vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse
 BOXMODELS += vuduo
 

@@ -42,6 +42,12 @@ GFUTURES_4_4_PATCH = \
 GFUTURES_4_4_PATCH += \
 	gfutures/linux-4.4.176-dvb-core-section-callback-uaf-guard.patch
 
+# arm osmini4k/osmio4k/osmio4kplus; as linux-edision_5.15 of oe-alliance
+EDISION_5_15_PATCH = \
+	edision/5_15_0001-ata-ahci-fix-enum-constants-for-gcc-13.patch \
+	edision/5_15_0002-kallsyms-re-export-kallsyms_lookup_name-for-out-of-tree-modules.patch \
+	edision/5_15_openssl-engine-stubs.patch
+
 # arm vuduo
 VUPLUS_3_9_PATCH = \
 	vuplus/3_9_0001-rt2800usb-add-support-for-rt55xx.patch \
@@ -174,6 +180,15 @@ MULTIBOX_PATCH = \
 MULTIBOXSE_PATCH = \
 	$(GFUTURES_4_4_PATCH)
 
+OSMINI4K_PATCH = \
+	$(EDISION_5_15_PATCH)
+
+OSMIO4K_PATCH = \
+	$(EDISION_5_15_PATCH)
+
+OSMIO4KPLUS_PATCH = \
+	$(EDISION_5_15_PATCH)
+
 VUSOLO4K_PATCH = \
 	$(VUPLUS_3_14_PATCH) \
 	vuplus/3_14_linux_rpmb_not_alloc.patch \
@@ -214,9 +229,12 @@ VUDUO_PATCH = \
 
 # -----------------------------------------------------------------------------
 
-# Older versions break on gcc 10+ because of redefined symbols
+# Older versions break on gcc 10+ because of redefined symbols; newer ones
+# (5.x) generate the lexer at build time and have no _shipped file
 define LINUX_FIX_YYLLOC
-	$(Q)$(SED) 's/^YYLTYPE yylloc;/extern YYLTYPE yylloc;/' $(BUILD_DIR)/$(KERNEL_DIR)/scripts/dtc/dtc-lexer.lex.c_shipped
+	$(Q)if [ -f $(BUILD_DIR)/$(KERNEL_DIR)/scripts/dtc/dtc-lexer.lex.c_shipped ]; then \
+		$(SED) 's/^YYLTYPE yylloc;/extern YYLTYPE yylloc;/' $(BUILD_DIR)/$(KERNEL_DIR)/scripts/dtc/dtc-lexer.lex.c_shipped; \
+	fi
 endef
 
 # fixes for new compilers and binutils, as kernel-fixups.bbclass of oe-alliance
@@ -255,6 +273,13 @@ LINUX_KERNEL_MAKE_VARS += \
 		-Wno-error=stringop-overread"
 endif
 
+# silentoldconfig is gone since 4.19
+ifeq ($(KERNEL_VERSION),$(filter $(KERNEL_VERSION),5.15.0))
+LINUX_KERNEL_OLDCONFIG = olddefconfig
+else
+LINUX_KERNEL_OLDCONFIG = silentoldconfig
+endif
+
 kernel.do_checkout: $(SOURCE_DIR)/$(NI_LINUX_KERNEL)
 	$(CD) $(SOURCE_DIR)/$(NI_LINUX_KERNEL); \
 		git checkout $(KERNEL_BRANCH)
@@ -266,7 +291,16 @@ kernel.do_prepare: | $(DEPS_DIR) $(BUILD_DIR)
 	$(MKDIR)/$(KERNEL_OBJ)
 	$(MKDIR)/$(KERNEL_MODULES)
 	$(INSTALL_DATA) $(KERNEL_CONFIG) $(KERNEL_OBJ_DIR)/.config
-	$(MAKE) -C $(BUILD_DIR)/$(KERNEL_DIR) $(LINUX_KERNEL_MAKE_VARS) silentoldconfig
+ifeq ($(LINUX_KERNEL_OLDCONFIG),olddefconfig)
+	# Kconfig of 5.x asks the compiler; without the toolchain (crosstool
+	# needs only the headers, which go without a config) kernel.do_compile
+	# does it
+	if type $(TARGET_CC) >/dev/null 2>&1; then \
+		$(MAKE) -C $(BUILD_DIR)/$(KERNEL_DIR) $(LINUX_KERNEL_MAKE_VARS) olddefconfig; \
+	fi
+else
+	$(MAKE) -C $(BUILD_DIR)/$(KERNEL_DIR) $(LINUX_KERNEL_MAKE_VARS) $(LINUX_KERNEL_OLDCONFIG)
+endif
 ifeq ($(IMAGE_LAYOUT),subdirboot)
 	$(INSTALL_DATA) $(PKG_FILES_DIR)/initramfs-subdirboot.cpio.gz $(KERNEL_OBJ_DIR)
 endif
@@ -288,6 +322,9 @@ ifneq ($(BOXTYPE),coolstream)
 endif
 
 kernel.do_compile: kernel.do_prepare
+ifeq ($(LINUX_KERNEL_OLDCONFIG),olddefconfig)
+	$(MAKE) -C $(BUILD_DIR)/$(KERNEL_DIR) $(LINUX_KERNEL_MAKE_VARS) olddefconfig
+endif
 	$(MAKE) -C $(BUILD_DIR)/$(KERNEL_DIR) $(LINUX_KERNEL_MAKE_VARS) modules $(KERNEL_MAKE_TARGETS)
 	$(MAKE) -C $(BUILD_DIR)/$(KERNEL_DIR) $(LINUX_KERNEL_MAKE_VARS) modules_install
 ifneq ($(KERNEL_DTB),$(empty))

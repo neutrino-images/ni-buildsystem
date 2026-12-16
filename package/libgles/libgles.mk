@@ -14,6 +14,9 @@ else ifeq ($(BOXMODEL),$(filter $(BOXMODEL),vusolo4k vuduo4k vuduo4kse vuultimo4
   LIBGLES_DEPENDENCIES = vuplus-libgles
 else ifeq ($(BOXMODEL),$(filter $(BOXMODEL),hd60 hd61 multibox multiboxse))
   LIBGLES_DEPENDENCIES = hd6x-libgles khronos-headers
+else ifeq ($(BOXMODEL),$(filter $(BOXMODEL),osmini4k osmio4k osmio4kplus))
+  # the driver brings its headers and pkg-config files itself
+  LIBGLES_DEPENDENCIES = edision-libgles
 endif
 
 # Broadcom (v3ddriver): the sonames of Mesa's libraries, which programs

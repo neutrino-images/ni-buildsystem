@@ -21,7 +21,7 @@ PIXMAN_CONF_OPTS = \
 	--disable-arm-iwmmxt \
 	--disable-docs
 
-ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd5x hd6x vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse))
+ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd5x hd6x vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse edision4k))
 PIXMAN_CONF_OPTS += --enable-arm-neon
 else
 PIXMAN_CONF_OPTS += --disable-arm-neon

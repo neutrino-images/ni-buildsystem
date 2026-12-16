@@ -98,7 +98,7 @@ target-dir:
 	$(INSTALL) -d $(TARGET_localstatedir)/keys
 	$(INSTALL) -d $(TARGET_localstatedir)/root
 	$(INSTALL) -d $(TARGET_localstatedir)/run
-ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd5x hd6x vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse))
+ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd5x hd6x vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse edision4k))
 	$(INSTALL) -d $(TARGET_DIR)/boot
 endif
 	$(INSTALL) -d $(TARGET_DIR)/dev
@@ -168,7 +168,7 @@ ifeq ($(BOXSERIES),hd2)
 		ln -sf libuClibc-$(UCLIBC_NG_VERSION).so libpthread.so.0; \
 		ln -sf libuClibc-$(UCLIBC_NG_VERSION).so librt.so.0
 endif
-ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd5x hd6x vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse))
+ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd5x hd6x vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse edision4k))
 	$(CD) $(TARGET_base_libdir); \
 		ln -sf ld-linux-armhf.so.3 ld-linux.so.3
 endif

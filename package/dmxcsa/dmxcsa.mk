@@ -11,6 +11,11 @@
 DMXCSA_VERSION = 2.0.0
 DMXCSA_DIR =
 DMXCSA_SOURCE = dmxcsa-ni_$(BOXMODEL)-$(KERNEL_VERSION).ko
+# the Edision boxes run the kernel of oe-alliance as it is (linux-edision
+# 5.15 with the same patches), so they take its module
+ifeq ($(BOXSERIES),edision4k)
+DMXCSA_SOURCE = dmxcsa-$(BOXMODEL)-$(KERNEL_VERSION).ko
+endif
 DMXCSA_SITE = https://github.com/oe-alliance-kernels/dmxcsa-modules/releases/download/$(DMXCSA_VERSION)
 
 # built against our kernels, so their symbol CRCs match and the module is

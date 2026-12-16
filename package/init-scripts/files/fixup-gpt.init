@@ -1,8 +1,12 @@
 #!/bin/sh
 
+# the eMMC is the disk of the root partition: mmcblk0 on most boxes,
+# mmcblk1 on the Edision ones
+root=$(sed -n 's|.*root=/dev/\(mmcblk[0-9]*\)p[0-9]*.*|\1|p' /proc/cmdline)
+
 if [ ! -f /.fixup-gpt ]; then
 	echo "Fixup GPT. Do not unplug power! ..."
-	parted /dev/mmcblk0 print ok fix
+	parted /dev/${root:-mmcblk0} print ok fix
 	touch /.fixup-gpt
 	reboot
 fi

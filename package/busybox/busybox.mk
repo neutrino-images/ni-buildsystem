@@ -50,7 +50,7 @@ endef
 BUSYBOX_POST_PATCH_HOOKS += BUSYBOX_INSTALL_CONFIG
 
 # BUSYBOX_MODIFY_CONFIG start
-ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd2 hd5x hd6x vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse vuduo))
+ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd2 hd5x hd6x vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse edision4k vuduo))
 
   define BUSYBOX_SET_SYSLOGD_CFG
 	$(call KCONFIG_ENABLE_OPT,CONFIG_FEATURE_SYSLOGD_CFG)
@@ -65,7 +65,7 @@ ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd2 hd5x hd6x vusolo4k vuduo4k vuduo4ks
 	$(call KCONFIG_ENABLE_OPT,CONFIG_FEATURE_IFUPDOWN_IPV6)
   endef
 
-  ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd5x hd6x vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse vuduo))
+  ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd5x hd6x vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse edision4k vuduo))
 
     define BUSYBOX_SET_SWAP
 	$(call KCONFIG_ENABLE_OPT,CONFIG_SWAPON)

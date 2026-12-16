@@ -7,6 +7,8 @@
 define MDEV_INSTALL_MDEV_CONF
 	$(INSTALL_DATA) -D $(PKG_FILES_DIR)/mdev-$(BOXTYPE).conf $(TARGET_sysconfdir)/mdev.conf
 	$(SED) 's|%(BOOT_PARTITION)|$(BOOT_PARTITION)|' $(TARGET_sysconfdir)/mdev.conf
+	$(SED) 's|%(EMMC_DEVICE)|$(EMMC_DEVICE)|' $(TARGET_sysconfdir)/mdev.conf
+	$(SED) 's|%(MMC_CARDS)|$(MMC_CARDS)|' $(TARGET_sysconfdir)/mdev.conf
 endef
 MDEV_INDIVIDUAL_HOOKS += MDEV_INSTALL_MDEV_CONF
 

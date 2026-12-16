@@ -77,6 +77,10 @@ ifeq ($(BOXMODEL),$(filter $(BOXMODEL),hd60 hd61 multibox multiboxse))
 	$(MAKE) flash-image-hd6x
 	$(MAKE) flash-image-hd6x-single
 endif
+ifeq ($(BOXMODEL),$(filter $(BOXMODEL),osmini4k osmio4k osmio4kplus))
+	$(MAKE) flash-image-edision
+	$(MAKE) flash-image-edision-multi
+endif
 ifeq ($(BOXMODEL),$(filter $(BOXMODEL),vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse))
 	$(MAKE) flash-image-vuplus
 	$(MAKE) flash-image-vuplus-multi
@@ -326,6 +330,94 @@ flash-image-hd6x: | $(IMAGE_DIR)
 	$(CD) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR); \
 		tar -czf $(IMAGE_DIR)/$(IMAGE_NAME).tgz uImage rootfs.tar.bz2
 	$(call create_md5file,$(IMAGE_NAME).tgz)
+	rm -rf $(IMAGE_BUILD_DIR)
+
+# -----------------------------------------------------------------------------
+
+# osmini4k, osmio4k, osmio4kplus; the image for ofgwrite and the online
+# update: the kernel and the rootfs of one slot
+flash-image-edision: IMAGE_DATE=$(shell cat $(ROOTFS_DIR)/.version | grep "^version=" | cut -d= -f2 | cut -c 8-)
+flash-image-edision: | $(IMAGE_DIR)
+	rm -rf $(IMAGE_BUILD_DIR)
+	$(INSTALL) -d $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)
+	cp $(KERNEL_ZIMAGE) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/kernel.bin
+	$(CD) $(ROOTFS_DIR); \
+		tar -cvf $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar $(TAR_ROOT_OWNER) -C $(ROOTFS_DIR) . >/dev/null 2>&1; \
+		bzip2 $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar
+	# Create minimal image
+	$(CD) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR); \
+		tar -czf $(IMAGE_DIR)/$(IMAGE_NAME).tgz kernel.bin rootfs.tar.bz2
+	$(call create_md5file,$(IMAGE_NAME).tgz)
+	rm -rf $(IMAGE_BUILD_DIR)
+
+# the eMMC as osmio4k-emmcimg.bbclass of oe-alliance (meta-edision) lays
+# it out: boot, four pairs of kernel and rootfs, swap; the eMMC is mmcblk1
+EDISION_IMAGE_NAME = emmc
+EDISION_BOOT_IMAGE = boot.img
+EDISION_IMAGE_LINK = $(EDISION_IMAGE_NAME).ext4
+EDISION_EMMC_IMAGE = $(IMAGE_BUILD_DIR)/$(EDISION_IMAGE_NAME).img
+EDISION_EMMC_IMAGE_SIZE = 7634944
+
+EDISION_IMAGE_ROOTFS_ALIGNMENT = 1024
+EDISION_BOOT_PARTITION_SIZE = 3072
+EDISION_KERNEL_PARTITION_SIZE = 8192
+EDISION_ROOTFS_PARTITION_SIZE = 1767424
+
+EDISION_KERNEL1_PARTITION_OFFSET = $(shell expr $(EDISION_IMAGE_ROOTFS_ALIGNMENT) \+ $(EDISION_BOOT_PARTITION_SIZE))
+EDISION_ROOTFS1_PARTITION_OFFSET = $(shell expr $(EDISION_KERNEL1_PARTITION_OFFSET) \+ $(EDISION_KERNEL_PARTITION_SIZE))
+EDISION_KERNEL2_PARTITION_OFFSET = $(shell expr $(EDISION_ROOTFS1_PARTITION_OFFSET) \+ $(EDISION_ROOTFS_PARTITION_SIZE))
+EDISION_ROOTFS2_PARTITION_OFFSET = $(shell expr $(EDISION_KERNEL2_PARTITION_OFFSET) \+ $(EDISION_KERNEL_PARTITION_SIZE))
+EDISION_KERNEL3_PARTITION_OFFSET = $(shell expr $(EDISION_ROOTFS2_PARTITION_OFFSET) \+ $(EDISION_ROOTFS_PARTITION_SIZE))
+EDISION_ROOTFS3_PARTITION_OFFSET = $(shell expr $(EDISION_KERNEL3_PARTITION_OFFSET) \+ $(EDISION_KERNEL_PARTITION_SIZE))
+EDISION_KERNEL4_PARTITION_OFFSET = $(shell expr $(EDISION_ROOTFS3_PARTITION_OFFSET) \+ $(EDISION_ROOTFS_PARTITION_SIZE))
+EDISION_ROOTFS4_PARTITION_OFFSET = $(shell expr $(EDISION_KERNEL4_PARTITION_OFFSET) \+ $(EDISION_KERNEL_PARTITION_SIZE))
+EDISION_SWAP_PARTITION_OFFSET = $(shell expr $(EDISION_ROOTFS4_PARTITION_OFFSET) \+ $(EDISION_ROOTFS_PARTITION_SIZE))
+
+# the recovery image of the whole eMMC (emmc.img) and the image of one slot
+# (kernel.bin, rootfs.tar.bz2), in the directory the box looks for on USB
+flash-image-edision-multi: | $(IMAGE_DIR) host-fakeroot
+	rm -rf $(IMAGE_BUILD_DIR)
+	$(INSTALL) -d $(IMAGE_BUILD_DIR)
+	# Create a sparse image block
+	dd if=/dev/zero of=$(IMAGE_BUILD_DIR)/$(EDISION_IMAGE_LINK) seek=$(shell expr $(EDISION_ROOTFS_PARTITION_SIZE) \* 1024) count=0 bs=1
+	# mkfs.ext4 takes the owners as they are; see flash-image-hd5x-multi
+	FAKEROOTDONTTRYCHOWN=1 $(HOST_FAKEROOT_BINARY) -- sh -c ' \
+		chown -hR 0:0 $(ROOTFS_DIR) && \
+		mkfs.ext4 -v -F $(IMAGE_BUILD_DIR)/$(EDISION_IMAGE_LINK) -d $(ROOTFS_DIR)'
+	# Error codes 0-3 indicate successfull operation of fsck (no errors or errors corrected)
+	fsck.ext4 -pvfD $(IMAGE_BUILD_DIR)/$(EDISION_IMAGE_LINK) || [ $? -le 3 ]
+	dd if=/dev/zero of=$(EDISION_EMMC_IMAGE) bs=1 count=0 seek=$(shell expr $(EDISION_EMMC_IMAGE_SIZE) \* 1024)
+	parted -s $(EDISION_EMMC_IMAGE) mklabel gpt
+	parted -s $(EDISION_EMMC_IMAGE) unit KiB mkpart boot fat16 $(EDISION_IMAGE_ROOTFS_ALIGNMENT) $(shell expr $(EDISION_IMAGE_ROOTFS_ALIGNMENT) \+ $(EDISION_BOOT_PARTITION_SIZE))
+	parted -s $(EDISION_EMMC_IMAGE) set 1 boot on
+	$(foreach n,1 2 3 4,\
+		parted -s $(EDISION_EMMC_IMAGE) unit KiB mkpart kernel$(n) $(EDISION_KERNEL$(n)_PARTITION_OFFSET) $(shell expr $(EDISION_KERNEL$(n)_PARTITION_OFFSET) \+ $(EDISION_KERNEL_PARTITION_SIZE))$(sep)\
+		parted -s $(EDISION_EMMC_IMAGE) unit KiB mkpart rootfs$(n) ext4 $(EDISION_ROOTFS$(n)_PARTITION_OFFSET) $(shell expr $(EDISION_ROOTFS$(n)_PARTITION_OFFSET) \+ $(EDISION_ROOTFS_PARTITION_SIZE))$(sep))
+	parted -s $(EDISION_EMMC_IMAGE) unit KiB mkpart swap linux-swap $(EDISION_SWAP_PARTITION_OFFSET) 100%
+	dd if=/dev/zero of=$(IMAGE_BUILD_DIR)/$(EDISION_BOOT_IMAGE) bs=1024 count=$(EDISION_BOOT_PARTITION_SIZE)
+	mkfs.msdos -n boot -S 512 $(IMAGE_BUILD_DIR)/$(EDISION_BOOT_IMAGE)
+	echo "setenv STARTUP \"boot emmcflash0.kernel1 'root=/dev/mmcblk1p3 rootfstype=ext4 rw rootwait'\"" > $(IMAGE_BUILD_DIR)/STARTUP
+	echo "setenv STARTUP \"boot emmcflash0.kernel1 'root=/dev/mmcblk1p3 rootfstype=ext4 rw rootwait'\"" > $(IMAGE_BUILD_DIR)/STARTUP_1
+	echo "setenv STARTUP \"boot emmcflash0.kernel2 'root=/dev/mmcblk1p5 rootfstype=ext4 rw rootwait'\"" > $(IMAGE_BUILD_DIR)/STARTUP_2
+	echo "setenv STARTUP \"boot emmcflash0.kernel3 'root=/dev/mmcblk1p7 rootfstype=ext4 rw rootwait'\"" > $(IMAGE_BUILD_DIR)/STARTUP_3
+	echo "setenv STARTUP \"boot emmcflash0.kernel4 'root=/dev/mmcblk1p9 rootfstype=ext4 rw rootwait'\"" > $(IMAGE_BUILD_DIR)/STARTUP_4
+	$(foreach f,STARTUP STARTUP_1 STARTUP_2 STARTUP_3 STARTUP_4,\
+		mcopy -i $(IMAGE_BUILD_DIR)/$(EDISION_BOOT_IMAGE) -v $(IMAGE_BUILD_DIR)/$(f) ::$(sep))
+	dd conv=notrunc if=$(IMAGE_BUILD_DIR)/$(EDISION_BOOT_IMAGE) of=$(EDISION_EMMC_IMAGE) seek=1 bs=$(shell expr $(EDISION_IMAGE_ROOTFS_ALIGNMENT) \* 1024)
+	dd conv=notrunc if=$(KERNEL_ZIMAGE) of=$(EDISION_EMMC_IMAGE) seek=1 bs=$(shell expr $(EDISION_IMAGE_ROOTFS_ALIGNMENT) \* 1024 \+ $(EDISION_BOOT_PARTITION_SIZE) \* 1024)
+	# Truncate on purpose
+	dd if=$(IMAGE_BUILD_DIR)/$(EDISION_IMAGE_LINK) of=$(EDISION_EMMC_IMAGE) seek=1 bs=$(shell expr $(EDISION_IMAGE_ROOTFS_ALIGNMENT) \* 1024 \+ $(EDISION_BOOT_PARTITION_SIZE) \* 1024 \+ $(EDISION_KERNEL_PARTITION_SIZE) \* 1024)
+	# Create final USB-image
+	$(INSTALL) -d $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)
+	mv $(EDISION_EMMC_IMAGE) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)
+	cp $(KERNEL_ZIMAGE) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/kernel.bin
+	$(CD) $(ROOTFS_DIR); \
+		tar -cvf $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar $(TAR_ROOT_OWNER) -C $(ROOTFS_DIR) . >/dev/null 2>&1; \
+		bzip2 $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar
+	echo $(IMAGE_PREFIX) > $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/imageversion
+	echo "rename this file to 'force' to force an update without confirmation" > $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/noforce
+	$(CD) $(IMAGE_BUILD_DIR); \
+		zip -r $(IMAGE_DIR)/$(IMAGE_NAME)_multi_usb.zip $(IMAGE_SUBDIR)/*
 	rm -rf $(IMAGE_BUILD_DIR)
 
 # -----------------------------------------------------------------------------

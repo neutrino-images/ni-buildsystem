@@ -10,6 +10,11 @@ KERNEL_DATE = $(empty)
 # only used by boxes with an eMMC boot partition (see mdev)
 BOOT_PARTITION = $(empty)
 
+# the eMMC and the memory cards beside it (mdev); the Edision boxes have
+# their eMMC as mmcblk1
+EMMC_DEVICE = mmcblk0
+MMC_CARDS = mmcblk[1-9]
+
 ifeq ($(BOXMODEL),nevis)
   KERNEL_VERSION = 2.6.34.13
   KERNEL_DIR = linux-$(KERNEL_VERSION)
@@ -83,6 +88,18 @@ else ifeq ($(BOXMODEL),$(filter $(BOXMODEL),multibox multiboxse))
   KERNEL_CONFIG = $(PKG_FILES_DIR)/kernel-hd6x.defconfig
 
   BOOT_PARTITION = 4
+
+else ifeq ($(BOXMODEL),$(filter $(BOXMODEL),osmini4k osmio4k osmio4kplus))
+  # as linux-edision_5.15 of oe-alliance (meta-edision); the bootloader
+  # hands the device tree over, the zImage goes without one
+  KERNEL_VERSION = 5.15.0
+  KERNEL_DIR = linux-brcmstb-5.15
+  KERNEL_SOURCE = linux-edision-5.15.tar.gz
+  KERNEL_SITE = https://source.mynonpublic.com/edision
+
+  BOOT_PARTITION = 1
+  EMMC_DEVICE = mmcblk1
+  MMC_CARDS = mmcblk[02-9]
 
 else ifeq ($(BOXMODEL),vusolo4k)
   KERNEL_VERSION = 3.14.28-1.8

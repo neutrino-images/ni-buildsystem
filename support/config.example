@@ -44,6 +44,11 @@ MAINTAINER = $(shell whoami)
 #BOXMODEL = multibox
 #BOXMODEL = multiboxse
 
+# Edision
+#BOXMODEL = osmini4k
+#BOXMODEL = osmio4k
+#BOXMODEL = osmio4kplus
+
 # VU+
 #BOXMODEL = vusolo4k
 #BOXMODEL = vuduo4k

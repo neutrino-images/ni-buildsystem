@@ -50,7 +50,7 @@ else ifeq ($(BOXSERIES),hd2)
   endif
   CXX11_ABI              = -D_GLIBCXX_USE_CXX11_ABI=0
 
-else ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd5x hd6x vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse))
+else ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd5x hd6x vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse edision4k))
   DRIVERS_BIN_DIR        = $(BOXTYPE)/$(BOXMODEL)
   CORTEX_STRINGS_LDFLAG  =
   GNU_TARGET_NAME        = arm-cortex-linux-gnueabihf
