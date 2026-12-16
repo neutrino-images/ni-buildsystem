@@ -11,5 +11,11 @@ PYTHON_BROTLI_SITE = $(PYPI_MIRROR)/b/brotli
 
 PYTHON_BROTLI_SETUP_TYPE = setuptools
 
+# The bundled C sources are built, but TARGET_CFLAGS puts $(TARGET_includedir)
+# first, where the brotli package has its headers: both packages stay on the
+# same version. brotli also extracts to brotli-$(BROTLI_VERSION), so the
+# dependency keeps the two from building at once.
+PYTHON_BROTLI_DEPENDENCIES = brotli
+
 python-brotli: | $(TARGET_DIR)
 	$(call python-package)
