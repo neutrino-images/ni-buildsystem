@@ -18,7 +18,7 @@
 CORTEX_STRINGS_VERSION = 499d1a6
 CORTEX_STRINGS_DIR = cortex-strings.git
 CORTEX_STRINGS_SOURCE = cortex-strings.git
-CORTEX_STRINGS_SITE = http://git.linaro.org/git-ro/toolchain
+CORTEX_STRINGS_SITE = https://git.linaro.org/toolchain
 CORTEX_STRINGS_SITE_METHOD = git
 
 # own flags instead of TARGET_*FLAGS, as TARGET_LDFLAGS contains
