@@ -17,6 +17,7 @@ host-tools: $(BUILD_DIR) $(HOST_DIR) $(HOST_DIR_GIT) $(HOST_DEPS_DIR) \
 	host-gperf \
 	host-bison \
 	host-flex \
+	host-help2man \
 	host-ncurses \
 	host-kmod \
 	host-mtd-utils \
