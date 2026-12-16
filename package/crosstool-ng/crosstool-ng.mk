@@ -17,6 +17,12 @@ CROSSTOOL_NG_DEPENDENCIES = kernel-tarball kernel-headers
 # toolchain before host-tools, so it comes from here, not from the build host
 CROSSTOOL_NG_DEPENDENCIES += host-python3
 
+# the configure of crosstool-ng requires flex and bison, for its kconfig,
+# help2man, for its man page, and makeinfo, which it also runs on the docs of
+# binutils, gcc and glibc; 'make init' builds the toolchain before
+# host-tools, so they come from here, not from the build host
+CROSSTOOL_NG_DEPENDENCIES += host-bison host-flex host-help2man host-texinfo
+
 CROSSTOOL_NG_CONFIG = $(PKG_FILES_DIR)/crosstool-ng-$(BOXTYPE).config
 CROSSTOOL_NG_BUILD_CONFIG = $(PKG_BUILD_DIR)/.config
 
