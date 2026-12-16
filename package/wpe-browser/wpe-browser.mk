@@ -34,11 +34,12 @@ define WPE_BROWSER_BUILD_CMDS
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(WPE_BROWSER_SRC_DIR) $(WPE_BROWSER_MAKE_OPTS) all
 endef
 
-# the browser only: its neutrino plugin (neutrino/hbbtv.lua, 'make
-# install-wpe-browser-plugin') is the same hbbtv.lua as openhbbtvbrowser's, it comes
-# once wpe-browser replaces that
+# with its neutrino plugin: hbbtv.lua and hbbtv.cfg, the same names as
+# openhbbtvbrowser's; an image has one of the two browsers
 define WPE_BROWSER_INSTALL_CMDS
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(WPE_BROWSER_SRC_DIR) $(WPE_BROWSER_MAKE_OPTS) install DESTDIR=$(TARGET_DIR)
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(WPE_BROWSER_SRC_DIR) $(WPE_BROWSER_MAKE_OPTS) install-wpe-browser-plugin DESTDIR=$(TARGET_DIR) \
+		NEUTRINO_PLUGINDIR=$(datadir)/tuxbox/neutrino/plugins
 endef
 
 wpe-browser: | $(TARGET_DIR)
