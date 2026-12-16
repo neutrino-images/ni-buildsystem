@@ -15,6 +15,7 @@ host-tools: $(BUILD_DIR) $(HOST_DIR) $(HOST_DIR_GIT) $(HOST_DEPS_DIR) \
 	$(PKG_CONFIG) \
 	host-m4 \
 	host-gperf \
+	host-bison \
 	host-ncurses \
 	host-kmod \
 	host-mtd-utils \
