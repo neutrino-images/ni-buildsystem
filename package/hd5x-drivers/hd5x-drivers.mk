@@ -19,12 +19,16 @@ H7_DRIVERS_DIR = h7-drivers
 H7_DRIVERS_SOURCE = h7-drivers-$(KERNEL_VERSION)-$(H7_DRIVERS_VERSION).zip
 H7_DRIVERS_SITE = https://source.mynonpublic.com/zgemma
 
-E4HDULTRA_DRIVERS_VERSION = 20250429
+# the 20191101 drivers, as in oe-alliance before commit 69ae50331d: the
+# 20250429 ones are a different Nexus build than the libnexus.so of any
+# 8100s-v3ddriver; with them a Nexus client join gets no heaps (no GLES)
+E4HDULTRA_DRIVERS_VERSION = 20191101
 E4HDULTRA_DRIVERS_DIR = e4hd-drivers
 E4HDULTRA_DRIVERS_SOURCE = e4hd-drivers-$(KERNEL_VERSION)-$(E4HDULTRA_DRIVERS_VERSION).zip
 E4HDULTRA_DRIVERS_SITE = https://source.mynonpublic.com/ceryon
 
-PROTEK4K_DRIVERS_VERSION = 20250429
+# the same as for the e4hdultra
+PROTEK4K_DRIVERS_VERSION = 20191101
 PROTEK4K_DRIVERS_DIR = protek4k-drivers
 PROTEK4K_DRIVERS_SOURCE = protek4k-drivers-$(KERNEL_VERSION)-$(PROTEK4K_DRIVERS_VERSION).zip
 PROTEK4K_DRIVERS_SITE = https://source.mynonpublic.com/ceryon
