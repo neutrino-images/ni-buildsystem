@@ -4,7 +4,7 @@
 #
 ################################################################################
 
-FART_VERSION = master
+FART_VERSION = v1.99d
 FART_DIR = fart-it.git
 FART_SOURCE = fart-it.git
 FART_SITE = https://github.com/lionello
