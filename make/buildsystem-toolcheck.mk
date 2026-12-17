@@ -75,8 +75,6 @@ crosscheck:
 
 # -----------------------------------------------------------------------------
 
-# -----------------------------------------------------------------------------
-
 # check that parsing the makefiles uses no undefined variable, for all boxes
 # (BOXSERIES or BOXFAMILY in config.local would win over BOXMODEL; so set
 # only BOXMODEL there)

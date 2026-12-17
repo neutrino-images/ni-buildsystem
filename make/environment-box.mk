@@ -39,7 +39,7 @@
 #               |        |          |      |          |         |      |
 # BOXMODEL   vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse
 
-# - Mipsbox --------------------------------------------------------------------
+# - Mipsbox -------------------------------------------------------------------
 
 # BOXTYPE          mipsbox
 #                 /
