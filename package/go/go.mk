@@ -101,8 +101,13 @@ else
   GO_TARGET_ARCH_SUPPORTS = NO
 endif
 
+# The go tools (compile, link, cgo, ...) run on the build host, so they are
+# in pkg/tool/linux_<host arch>; the pre-built compiler for armv6l hosts
+# names its tool directory linux_arm. The go command itself doesn't read
+# GOTOOLDIR from the environment, it's for scripts of packages that do.
+HOST_GO_TOOLDIR = $(HOST_GO_ROOT)/pkg/tool/linux_$(patsubst armv6l,arm,$(GO_HOST_ARCH))
+
 # For the convenience of target packages.
-HOST_GO_TOOLDIR = $(HOST_GO_ROOT)/pkg/tool/linux_$(GO_GOARCH)
 HOST_GO_TARGET_ENV = \
 	$(HOST_GO_COMMON_ENV) \
 	GOOS="linux" \
