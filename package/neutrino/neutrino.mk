@@ -119,6 +119,11 @@ else
   ifeq ($(BOXTYPE),armbox)
     #NEUTRINO_CONF_OPTS += --disable-arm-acc
   endif
+  # the front display of the osmio4kplus is driven by CLCD
+  # (src/driver/display.h), built with --enable-lcd only
+  ifeq ($(BOXMODEL),osmio4kplus)
+    NEUTRINO_CONF_OPTS += --enable-lcd
+  endif
   ifeq ($(BOXTYPE),mipsbox)
     #NEUTRINO_CONF_OPTS += --disable-mips-acc
   endif
