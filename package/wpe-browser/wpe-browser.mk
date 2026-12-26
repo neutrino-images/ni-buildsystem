@@ -19,6 +19,15 @@ WPE_BROWSER_SITE_METHOD = ni-git
 
 WPE_BROWSER_DEPENDENCIES = wpewebkit wpebackend-stb
 
+# wpe-media, the media helper of the web mode (--web): Media Source
+# Extensions on the box's decoders. A program of its own (player/, GPL),
+# built from the libeplayer3 of TangoCash's libstb-hal, which has the CDM
+# interface it needs; without it the pages find no MediaSource.
+ifeq ($(BS_PACKAGE_NEUTRINO_FLAVOUR),tc)
+WPE_BROWSER_DEPENDENCIES += ffmpeg libcurl openssl libstb-hal
+WPE_BROWSER_LIBEPLAYER3 = $(LIBSTB_HAL_SRC_DIR)/libeplayer3
+endif
+
 WPE_BROWSER_SRC_DIR = $(SOURCE_DIR)/wpe-browser
 WPE_BROWSER_OBJ_DIR = $(BUILD_DIR)/wpe-browser-obj
 
@@ -33,16 +42,37 @@ WPE_BROWSER_MAKE_OPTS = \
 	PREFIX=$(prefix) \
 	B=$(WPE_BROWSER_OBJ_DIR)
 
+WPE_BROWSER_PLAYER_MAKE_OPTS = \
+	CC="$(TARGET_CC)" \
+	CXX="$(TARGET_CXX)" \
+	CFLAGS="$(TARGET_CFLAGS)" \
+	CXXFLAGS="$(TARGET_CXXFLAGS)" \
+	LDFLAGS="$(TARGET_LDFLAGS)" \
+	PREFIX=$(prefix) \
+	LIBEPLAYER3=$(WPE_BROWSER_LIBEPLAYER3) \
+	B=$(WPE_BROWSER_OBJ_DIR)/player
+
+ifneq ($(WPE_BROWSER_LIBEPLAYER3),)
+define WPE_BROWSER_BUILD_PLAYER
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(WPE_BROWSER_SRC_DIR)/player $(WPE_BROWSER_PLAYER_MAKE_OPTS) all
+endef
+define WPE_BROWSER_INSTALL_PLAYER
+	$(TARGET_MAKE_ENV) $(MAKE) -C $(WPE_BROWSER_SRC_DIR)/player $(WPE_BROWSER_PLAYER_MAKE_OPTS) install DESTDIR=$(TARGET_DIR)
+endef
+endif
+
 define WPE_BROWSER_BUILD_CMDS
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(WPE_BROWSER_SRC_DIR) $(WPE_BROWSER_MAKE_OPTS) all
+	$(WPE_BROWSER_BUILD_PLAYER)
 endef
 
-# with its neutrino plugin: hbbtv.lua and hbbtv.cfg, the same names as
-# openhbbtvbrowser's; an image has one of the two browsers
+# with its neutrino plugins: hbbtv, named as openhbbtvbrowser's (an image has
+# one of the two browsers), and webbrowser for ordinary web pages
 define WPE_BROWSER_INSTALL_CMDS
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(WPE_BROWSER_SRC_DIR) $(WPE_BROWSER_MAKE_OPTS) install DESTDIR=$(TARGET_DIR)
 	$(TARGET_MAKE_ENV) $(MAKE) -C $(WPE_BROWSER_SRC_DIR) $(WPE_BROWSER_MAKE_OPTS) install-wpe-browser-plugin DESTDIR=$(TARGET_DIR) \
 		NEUTRINO_PLUGINDIR=$(datadir)/tuxbox/neutrino/plugins
+	$(WPE_BROWSER_INSTALL_PLAYER)
 endef
 
 wpe-browser: | $(TARGET_DIR)
@@ -69,4 +99,4 @@ wpe-browser-ipk: glib-networking-ipk
 
 WPE_BROWSER_IPK_VERSION = 0.1
 WPE_BROWSER_IPK_SECTION = neutrino-plugin
-WPE_BROWSER_IPK_DESCRIPTION = WPE-Browser (HbbTV, WPE WebKit)
+WPE_BROWSER_IPK_DESCRIPTION = WPE-Browser (HbbTV und Internet, WPE WebKit)
