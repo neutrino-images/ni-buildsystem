@@ -14,6 +14,10 @@ FUSE_EXFAT_DEPENDENCIES = libfuse
 
 FUSE_EXFAT_AUTORECONF = YES
 
+# the GCC of the HD1 builds gnu89 by default; exfat needs C99
+FUSE_EXFAT_CONF_ENV = \
+	CFLAGS="$(TARGET_CFLAGS) -std=gnu99"
+
 FUSE_EXFAT_CONF_OPTS = \
 	--prefix=$(base_prefix) \
 	--exec_prefix=$(base_prefix) \
