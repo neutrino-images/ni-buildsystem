@@ -1,0 +1,63 @@
+rndgetentropy: use /dev/urandom on kernels without getrandom
+
+getentropy() of glibc needs the getrandom system call of Linux 3.17. On a
+box with an older kernel (Vu+ 4K: 3.14) it fails with ENOSYS and libgcrypt
+ends the process, e.g. WebKit's web process on crypto.subtle.generateKey().
+
+--- a/random/rndgetentropy.c
++++ b/random/rndgetentropy.c
+@@ -26,6 +26,7 @@
+ #include <sys/types.h>
+ #include <string.h>
+ #include <unistd.h>
++#include <fcntl.h>
+ #ifdef HAVE_SYS_RANDOM_H
+ #include <sys/random.h>
+ #endif
+@@ -34,6 +35,37 @@
+ #include "g10lib.h"
+ #include "rand-internal.h"
+ 
++/* /dev/urandom for kernels before 3.17, which have no getrandom.
++ * Returns 0 on success, -1 with errno set on failure.  */
++static int
++read_urandom (byte *buffer, size_t nbytes)
++{
++  size_t got = 0;
++  int fd;
++
++  do
++    fd = open ("/dev/urandom", O_RDONLY | O_CLOEXEC);
++  while (fd == -1 && errno == EINTR);
++  if (fd == -1)
++    return -1;
++  while (got < nbytes)
++    {
++      ssize_t n = read (fd, buffer + got, nbytes - got);
++      if (n == -1 && errno == EINTR)
++        continue;
++      if (n <= 0)
++        {
++          if (!n)
++            errno = EIO;
++          close (fd);
++          return -1;
++        }
++      got += n;
++    }
++  close (fd);
++  return 0;
++}
++
+ /* The function returns 0 on success or true on failure (in which case
+  * the caller will signal a fatal error).  */
+ int
+@@ -83,6 +115,8 @@
+           nbytes = length < sizeof (buffer)? length : sizeof (buffer);
+           _gcry_pre_syscall ();
+           ret = getentropy (buffer, nbytes);
++          if (ret == -1 && errno == ENOSYS)
++            ret = read_urandom (buffer, nbytes);
+           _gcry_post_syscall ();
+         }
+       while (ret == -1 && errno == EINTR);
