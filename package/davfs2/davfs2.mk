@@ -22,7 +22,7 @@ DAVFS2_CONF_OPTS = \
 	--localedir=$(REMOVE_localedir)
 
 DAVFS2_CONF_ENV = \
-	ac_cv_path_NEON_CONFIG=$(HOST_DIR)/bin/neon-config
+	ac_cv_path_NEON_CONFIG=$(HOST_BOXMODEL_DIR)/bin/neon-config
 
 define DAVFS2_TARGET_CLEANUP
 	$(TARGET_RM) $(addprefix $(TARGET_datarootdir)/davfs2/,davfs2.conf secrets)

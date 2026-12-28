@@ -90,9 +90,8 @@ DL_DIR        = $(BASE_DIR)/download
 # Each box has its own build directory (by the toolchain, then the box),
 # stamps, file lists and TARGET_DIR (make/environment-target.mk); 'make
 # clean' removes only those of BOXMODEL, and building for another box
-# needs no 'make clean' before. HOST_DIR is shared: what target packages
-# put there follows the box built (host-boxmodel.sh,
-# make/buildsystem-bootstrap.mk).
+# needs no 'make clean' before. HOST_DIR is shared; what of it is for one
+# box is in HOST_BOXMODEL_DIR (make/environment-host.mk).
 BUILD_BASE    = $(BASE_DIR)/.build
 BUILD_DIR     = $(BUILD_BASE)/$(notdir $(CROSS_DIR))/$(BOXMODEL)
 DEPS_BASE     = $(BASE_DIR)/.deps
@@ -177,11 +176,11 @@ GNU_HOST_NAME  := $(shell support/gnuconfig/config.guess)
 # search path(s) for all prerequisites
 VPATH = $(DEPS_DIR) $(HOST_DEPS_DIR)
 
-PATH := $(HOST_DIR)/bin:$(HOST_DIR)/sbin:$(CROSS_DIR)/bin:$(PATH)
+PATH := $(HOST_BOXMODEL_DIR)/bin:$(HOST_DIR)/bin:$(HOST_DIR)/sbin:$(CROSS_DIR)/bin:$(PATH)
 
 # -----------------------------------------------------------------------------
 
-PKG_CONFIG = $(HOST_DIR)/bin/$(GNU_TARGET_NAME)-pkg-config
+PKG_CONFIG = $(HOST_BOXMODEL_DIR)/bin/$(GNU_TARGET_NAME)-pkg-config
 PKG_CONFIG_LIBDIR = $(TARGET_base_libdir):$(TARGET_libdir)
 PKG_CONFIG_PATH = $(TARGET_base_libdir)/pkgconfig:$(TARGET_libdir)/pkgconfig
 PKG_CONFIG_SYSROOT_DIR=$(TARGET_DIR)

@@ -43,7 +43,7 @@ host-tools.renew: host-clean host-tools clean
 PKG_CONFIG_DEPENDENCIES = host-pkgconf
 
 $(PKG_CONFIG): $(PKG_CONFIG_DEPENDENCIES) | $(HOST_DIR)
-	ln -sf $(HOST_PKG_CONFIG_BINARY) $(@)
+	$(HOST_BOXMODEL_SETUP)
 
 # -----------------------------------------------------------------------------
 

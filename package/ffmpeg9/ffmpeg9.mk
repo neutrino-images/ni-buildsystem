@@ -335,7 +335,7 @@ FFMPEG9_CONF_OPTS += \
 ifeq ($(BS_PACKAGE_FFMPEG_FFPLAY),y)
   FFMPEG9_DEPENDENCIES += sdl2
   FFMPEG9_CONF_OPTS += --enable-ffplay
-  FFMPEG9_CONF_ENV += SDL_CONFIG=$(HOST_DIR)/bin/sdl2-config
+  FFMPEG9_CONF_ENV += SDL_CONFIG=$(HOST_BOXMODEL_DIR)/bin/sdl2-config
 else
   FFMPEG9_CONF_OPTS += --disable-ffplay
 endif

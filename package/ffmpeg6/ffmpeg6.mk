@@ -335,7 +335,7 @@ FFMPEG6_CONF_OPTS += \
 ifeq ($(BS_PACKAGE_FFMPEG_FFPLAY),y)
   FFMPEG6_DEPENDENCIES += sdl2
   FFMPEG6_CONF_OPTS += --enable-ffplay
-  FFMPEG6_CONF_ENV += SDL_CONFIG=$(HOST_DIR)/bin/sdl2-config
+  FFMPEG6_CONF_ENV += SDL_CONFIG=$(HOST_BOXMODEL_DIR)/bin/sdl2-config
 else
   FFMPEG6_CONF_OPTS += --disable-ffplay
 endif

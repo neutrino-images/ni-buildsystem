@@ -30,11 +30,14 @@ ifeq ($(MAKELEVEL),0)
   endif
 endif
 
-# what target packages put into HOST_DIR follows the box built; as make
+# pkg-config for the box in HOST_BOXMODEL_DIR (host-boxmodel.sh); as make
 # reads the makefiles, at every level (make images builds box after box)
+HOST_BOXMODEL_SETUP = $(SUPPORT_DIR)/scripts/host-boxmodel.sh setup \
+	$(HOST_DIR) $(FILES_LIST_BASE) $(DEPS_BASE) $(BOXMODEL) $(TARGET_DIR) \
+	$(GNU_TARGET_NAME) $(PACKAGE_DIR)/pkgconf/files/pkg-config.in
+
 ifneq ($(MAKECMDGOALS),old-layout-clean)
-  HOST_BOXMODEL_SWITCH := $(shell $(SUPPORT_DIR)/scripts/host-boxmodel.sh switch \
-	$(HOST_DIR) $(FILES_LIST_BASE) $(DEPS_BASE) $(BOXMODEL) $(TARGET_DIR))
+  HOST_BOXMODEL_SETUP_DONE := $(shell $(HOST_BOXMODEL_SETUP))
 endif
 
 old-layout-clean:
@@ -46,7 +49,7 @@ old-layout-clean:
 	else \
 		rm -rf $(BUILD_BASE) $(DEPS_BASE) $(FILES_LIST_BASE) $(TARGET_BASE); \
 		find $(HOST_DIR)/bin -name '*-config' ! -name '*pkg-config' -delete 2>/dev/null; \
-		rm -f $(HOST_DIR)/.boxmodel; \
+		rm -f $(HOST_DIR)/.boxmodel $(HOST_DIR)/.target-dir; \
 		echo "Removed. Now 'make bootstrap'."; \
 	fi
 

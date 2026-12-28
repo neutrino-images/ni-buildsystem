@@ -1,12 +1,13 @@
 #!/bin/bash
 #
-# pkg-cache.sh store PKG FINGERPRINT ARCHIVE INDEX TARGET_DIR HOST_DIR LISTDIR NESTED
-# pkg-cache.sh restore PKG ARCHIVE TARGET_DIR HOST_DIR LISTDIR
+# pkg-cache.sh store PKG FINGERPRINT ARCHIVE INDEX TARGET_DIR HOST_BOXMODEL_DIR LISTDIR NESTED
+# pkg-cache.sh restore PKG ARCHIVE TARGET_DIR HOST_BOXMODEL_DIR LISTDIR
 # pkg-cache.sh nested ARCHIVE
 #
 # The build archive of a target package (package/pkg-cache.mk).
 #
-# store packs what PKG put into TARGET_DIR and HOST_DIR, by its file lists
+# store packs what PKG put into TARGET_DIR and HOST_BOXMODEL_DIR (the part
+# of HOST_DIR for the box: config scripts, Qt's host tools), by its file lists
 # (pkg-files.sh) LISTDIR/PKG.target-list and LISTDIR/PKG.host-list, as
 # they are there, unstripped, to ARCHIVE (a .tar.gz with target/, host/ and
 # meta/: the lists, PKG.target-overwrites, the packages from the file NESTED, which PKG
@@ -16,7 +17,10 @@
 # of another package stays, unless PKG overwrote it when it was built
 # (PKG.target-overwrites): as when it was built, after that package, which keeps it
 # (or before: then that one overwrites it again). Directories of the list
-# are made with their mode. Files for HOST_DIR are put back as they are.
+# are made with their mode. Files for HOST_BOXMODEL_DIR are put back as
+# they are; of an archive made before that (host/ was HOST_DIR then, and
+# could have files of host packages: no meta/host-boxmodel) only the config
+# scripts in bin, and all of Qt (qt5*), which are for the box.
 #
 # nested prints the packages PKG built in hooks.
 
@@ -60,6 +64,7 @@ store()
 	[ -f "$listdir/$pkg.target-overwrites" ] && cp "$listdir/$pkg.target-overwrites" "$tmp/meta/overwrites"
 	[ -s "$nested" ] && sort -u "$nested" > "$tmp/meta/nested"
 	echo "$fp" > "$tmp/meta/fingerprint"
+	: > "$tmp/meta/host-boxmodel"
 
 	{
 		sed 's,^\.,target,' "$tmp/target.list"
@@ -71,7 +76,7 @@ store()
 	mv -f "$archive.tmp" "$archive" || exit 1
 	partial=
 	echo "$fp" > "$index" || exit 1
-	echo "pkg-cache.sh: $pkg: $(wc -l < "$tmp/target.list") files, $(wc -l < "$tmp/host.list") in HOST_DIR, into ${archive##*/}"
+	echo "pkg-cache.sh: $pkg: $(wc -l < "$tmp/target.list") files, $(wc -l < "$tmp/host.list") in HOST_BOXMODEL_DIR, into ${archive##*/}"
 }
 
 # the package whose list has the path, but PKG
@@ -126,18 +131,33 @@ restore()
 			tar -C "$tdir" -xpf - || exit 1
 	fi
 
-	if [ -d "$tmp/host" ]; then
-		cp -a "$tmp/host/." "$hdir/" || exit 1
+	: > "$tmp/hostcopy"
+	if [ -f "$tmp/meta/host.list" ]; then
+		while IFS= read -r f; do
+			[ -n "$f" ] || continue
+			[ -e "$tmp/host$f" ] || [ -L "$tmp/host$f" ] || continue
+			if [ ! -f "$tmp/meta/host-boxmodel" ]; then
+				case "$pkg:$f" in
+					*:/bin/*pkg-config) continue ;;
+					qt5*:*) ;;
+					*:/bin/*/*) continue ;;
+					*:/bin/*-config) ;;
+					*) continue ;;
+				esac
+			fi
+			printf '%s\n' "${f#/}" >> "$tmp/hostcopy"
+		done < "$tmp/meta/host.list"
+	fi
+	if [ -s "$tmp/hostcopy" ]; then
+		mkdir -p "$hdir" || exit 1
+		tar -C "$tmp/host" -cf - --no-recursion --verbatim-files-from -T "$tmp/hostcopy" | \
+			tar -C "$hdir" -xpf - || exit 1
 	fi
 	# what it put where, for pkg-files.sh restored: the file lists without
-	# snapshots of TARGET_DIR and HOST_DIR
+	# snapshots of TARGET_DIR and HOST_BOXMODEL_DIR
 	mkdir -p "$listdir" || exit 1
 	{ cat "$tmp/dirs"; sed 's|^|/|' "$tmp/copy"; } > "$listdir/$pkg.target-restored" || exit 1
-	if [ -f "$tmp/meta/host.list" ]; then
-		cp "$tmp/meta/host.list" "$listdir/$pkg.host-restored" || exit 1
-	else
-		: > "$listdir/$pkg.host-restored" || exit 1
-	fi
+	sed 's|^|/|' "$tmp/hostcopy" > "$listdir/$pkg.host-restored" || exit 1
 	echo "pkg-cache.sh: $pkg: $(grep -c . "$tmp/meta/target.list") files$( [ $skipped -eq 0 ] || echo ", $skipped of them left") from ${archive##*/}"
 }
 

@@ -13,8 +13,8 @@ QT5_SITE = https://invent.kde.org/qt/qt
 # qmake of the cross build of qt5base, a host tool; Qt modules and
 # applications are built with it through qmake-package (pkg-qmake.mk),
 # make install puts them into the target tree, the sysroot qt5base was
-# configured with
-QT5_QMAKE = $(HOST_DIR)/bin/qmake
+# configured with; for the box, in HOST_BOXMODEL_DIR
+QT5_QMAKE = $(HOST_BOXMODEL_DIR)/bin/qmake
 
 # gcc/g++ wrappers adding -w into a directory put first in PATH, for what is
 # built with the host compiler (qtbase's qmake and bootstrap tools,

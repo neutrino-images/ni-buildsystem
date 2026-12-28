@@ -890,10 +890,12 @@ REWRITE_CONFIG_RULES = "\
 	s,^libdir=.*,libdir='$(TARGET_libdir)',; \
 	s,^includedir=.*,includedir='$(TARGET_includedir)',"
 
+# into HOST_BOXMODEL_DIR: they have the paths of the box
 define rewrite_config_script # (config-script)
-	mv $(TARGET_bindir)/$(1) $(HOST_DIR)/bin
+	$(INSTALL) -d $(HOST_BOXMODEL_DIR)/bin
+	mv $(TARGET_bindir)/$(1) $(HOST_BOXMODEL_DIR)/bin
 	$(call MESSAGE,"Rewriting $(1)")
-	$(SED) $(REWRITE_CONFIG_RULES) $(HOST_DIR)/bin/$(1)
+	$(SED) $(REWRITE_CONFIG_RULES) $(HOST_BOXMODEL_DIR)/bin/$(1)
 endef
 
 # rewrite config scripts automatically
@@ -916,16 +918,16 @@ endef
 # snapshot after its dependencies are built, another when it is done; the
 # .ipk add-ons (package/pkg-ipk.mk) are made from these lists
 #
-# So for HOST_DIR, in <pkg>.host-list next to it: config scripts and Qt's host
-# tools are for the box; they are taken out when another box is built
-# (host-boxmodel.sh), and go into the cache (package/pkg-cache.mk). Not the
-# stamps of host packages, the box of HOST_DIR and Python's bytecode.
-HOST_FILES_LIST_EXCLUDE = ^/\.deps(/|$$)|^/\.(boxmodel|target-dir)|/__pycache__/|\.pyc$$
+# So for HOST_BOXMODEL_DIR, in <pkg>.host-list next to it: the config
+# scripts and Qt's host tools of the box, which go into the cache
+# (package/pkg-cache.mk). Not pkg-config (host-boxmodel.sh) and Python's
+# bytecode.
+HOST_FILES_LIST_EXCLUDE = ^/bin/([^/]*-)?pkg-config$$|/__pycache__/|\.pyc$$
 
 define TARGET_FILES_LIST # (before|after)
 	$(Q)PKG_FILES_QUIET='$(subst $(space),|,$(strip $(IPK_FILES_EXCLUDE)))' \
 		$(SUPPORT_DIR)/scripts/pkg-files.sh $(1) $(TARGET_DIR) $(FILES_LIST_DIR) $(pkgname) target
-	$(Q)$(SUPPORT_DIR)/scripts/pkg-files.sh $(1) $(HOST_DIR) $(FILES_LIST_DIR) $(pkgname) host '$(HOST_FILES_LIST_EXCLUDE)'
+	$(Q)$(SUPPORT_DIR)/scripts/pkg-files.sh $(1) $(HOST_BOXMODEL_DIR) $(FILES_LIST_DIR) $(pkgname) host '$(HOST_FILES_LIST_EXCLUDE)'
 endef
 
 # -----------------------------------------------------------------------------

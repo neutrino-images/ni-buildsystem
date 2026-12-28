@@ -16,8 +16,8 @@ PYTHON_LXML_DEPENDENCIES = host-python-cython libiconv libxml2 libxslt zlib
 # python-lxml needs these scripts in order to properly detect libxml2 and
 # libxslt compiler and linker flags
 PYTHON_LXML_BUILD_OPTS = \
-	--with-xslt-config=$(HOST_DIR)/bin/xslt-config \
-	--with-xml2-config=$(HOST_DIR)/bin/xml2-config
+	--with-xslt-config=$(HOST_BOXMODEL_DIR)/bin/xslt-config \
+	--with-xml2-config=$(HOST_BOXMODEL_DIR)/bin/xml2-config
 
 python-lxml: $(TARGET_DIR)
 	$(call python-package)

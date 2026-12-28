@@ -1,29 +1,24 @@
 #!/bin/bash
 #
-# host-boxmodel.sh switch HOST_DIR FILES_LIST_BASE DEPS_BASE BOXMODEL TARGET_DIR
-# host-boxmodel.sh clean  HOST_DIR FILES_LIST_BASE BOXMODEL
+# host-boxmodel.sh setup HOST_DIR FILES_LIST_BASE DEPS_BASE BOXMODEL TARGET_DIR TRIPLET TEMPLATE
 #
-# HOST_DIR is shared by all boxes, but target packages put files there that
-# are for one box: config scripts with the paths of its TARGET_DIR, Qt's
-# host tools. Their lists are FILES_LIST_BASE/<box>/<pkg>.host-list
-# (TARGET_FILES_LIST in package/pkg-utils.mk); HOST_DIR/.boxmodel tells
-# the box they are there for.
+# HOST_DIR is shared by all boxes; what of it is for one box is in
+# HOST_DIR/boxmodels/<box> (HOST_BOXMODEL_DIR, in front of HOST_DIR in
+# PATH): pkg-config for its TARGET_DIR, the config scripts of its target
+# packages, Qt's host tools. setup makes pkg-config there of TEMPLATE
+# (package/pkgconf/files/pkg-config.in), as <TRIPLET>-pkg-config too.
 #
-# switch, when that is another box than BOXMODEL: takes the files of that
-# box out of HOST_DIR and removes the stamps of its packages
-# (DEPS_BASE/<box>/<pkg>), so they are made again when it is built next;
-# removes the stamps of the packages of BOXMODEL that have files there,
-# so they are made again now (unpacked from the cache, package/pkg-cache.mk,
-# or built); then BOXMODEL is the box of HOST_DIR. Its TARGET_DIR goes to
-# HOST_DIR/.target-dir, where pkg-config looks (package/pkgconf).
+# A tree where these were in HOST_DIR itself and HOST_DIR/.boxmodel told
+# the box they were for is moved over once: the config scripts and Qt's
+# host tools of the lists FILES_LIST_BASE/<box>/<pkg>.host-list go out of
+# HOST_DIR, with these lists, and the stamps of their packages
+# (DEPS_BASE/<box>/<pkg>), so they are made again into HOST_BOXMODEL_DIR.
+# Other files of these lists stay: they may be files of host packages.
 #
-# clean takes the files of BOXMODEL out of HOST_DIR, when they are there
-# ('make clean'); with no lists (a box built before they were made), the
-# config scripts in HOST_DIR/bin, as host-bin-config-clean did.
-#
-# Both first rename the lists as they were named before: FILES_LIST_BASE/
-# <box>/<pkg>.list, .before, .overwrites to <pkg>.target-list, ... and
-# <box>/host/<pkg>.list, ... to <box>/<pkg>.host-list, ...
+# Before that, the lists as they were named before are renamed:
+# FILES_LIST_BASE/<box>/<pkg>.list, .before, .overwrites to
+# <pkg>.target-list, ... and <box>/host/<pkg>.list, ... to
+# <box>/<pkg>.host-list, ...
 #
 # Messages go to stderr; 'make' runs it as it reads the makefiles.
 
@@ -32,26 +27,6 @@ LC_ALL=C
 mode=$1
 host=$2
 lists=$3
-stamp=$host/.boxmodel
-
-# takes the files of the lists of a box out of HOST_DIR; prints the packages
-remove_files() # box
-{
-	local l f pkg
-	for l in "$lists/$1"/*.host-list; do
-		[ -s "$l" ] || continue
-		while IFS= read -r f; do
-			[ -n "$f" ] || continue
-			if [ -d "$host$f" ] && [ ! -L "$host$f" ]; then
-				rmdir "$host$f" 2>/dev/null
-			else
-				rm -f "$host$f"
-			fi
-		done < "$l"
-		pkg=${l##*/}
-		echo "${pkg%.host-list}"
-	done
-}
 
 # the lists as they were named before
 rename_lists()
@@ -71,6 +46,42 @@ rename_lists()
 	return 0
 }
 
+# the files of a box in HOST_DIR itself, as before HOST_BOXMODEL_DIR
+move_over()
+{
+	local deps=$1 l f p box pkgs
+	for l in "$lists"/*/*.host-list; do
+		[ -s "$l" ] || continue
+		box=${l%/*}
+		box=${box##*/}
+		p=${l##*/}
+		p=${p%.host-list}
+		while IFS= read -r f; do
+			case "$p:$f" in
+				*:/bin/*pkg-config) continue ;;
+				qt5*:*) ;;
+				*:/bin/*/*) continue ;;
+				*:/bin/*-config) ;;
+				*) continue ;;
+			esac
+			if [ -d "$host$f" ] && [ ! -L "$host$f" ]; then
+				rmdir "$host$f" 2>/dev/null
+			else
+				rm -f "$host$f"
+			fi
+		done < "$l"
+		rm -f "$l" "$deps/$box/$p"
+		pkgs="$pkgs $box/$p"
+	done
+	# the pkg-config of before, which looked into .target-dir
+	if grep -qs 'target-dir' "$host/bin/pkg-config"; then
+		find "$host/bin" -maxdepth 1 -name '*-pkg-config' -lname '*pkg-config' -delete
+		rm -f "$host/bin/pkg-config"
+	fi
+	rm -f "$host/.boxmodel" "$host/.target-dir" "$host/.boxmodel.lock"
+	[ -z "$pkgs" ] || echo "host-boxmodel.sh: moved over to $host/boxmodels, made again:$pkgs" >&2
+}
+
 [ -d "$host" ] || exit 0
 
 if [ -n "$(ls -d "$lists"/*/*.list "$lists"/*/host 2>/dev/null | head -n 1)" ]; then
@@ -78,44 +89,25 @@ if [ -n "$(ls -d "$lists"/*/*.list "$lists"/*/host 2>/dev/null | head -n 1)" ]; 
 fi
 
 case "$mode" in
-	switch)
+	setup)
 		deps=$4
 		box=$5
 		target=$6
-		exec 9> "$host/.boxmodel.lock" && flock 9
-		if [ "$(cat "$host/.target-dir" 2>/dev/null)" != "$target" ]; then
-			echo "$target" > "$host/.target-dir"
+		triplet=$7
+		template=$8
+		exec 9> "$host/.boxmodels.lock" && flock 9
+		if [ -e "$host/.boxmodel" ] || [ -e "$host/.target-dir" ]; then
+			move_over "$deps"
 		fi
-		prev=$(cat "$stamp" 2>/dev/null)
-		[ "$prev" = "$box" ] && exit 0
-		if [ -n "$prev" ]; then
-			pkgs=$(remove_files "$prev")
-			for p in $pkgs; do rm -f "$deps/$prev/$p"; done
-			[ -z "$pkgs" ] || echo "host-boxmodel.sh: took the files of $prev out of $host:" $pkgs >&2
-		fi
-		pkgs=
-		for l in "$lists/$box"/*.host-list; do
-			[ -s "$l" ] || continue
-			p=${l##*/}
-			p=${p%.host-list}
-			if [ -e "$deps/$box/$p" ]; then
-				rm -f "$deps/$box/$p"
-				pkgs="$pkgs $p"
-			fi
-		done
-		[ -z "$pkgs" ] || echo "host-boxmodel.sh: made again for $box, as they have files in $host:$pkgs" >&2
-		echo "$box" > "$stamp"
-	;;
-	clean)
-		box=$4
-		prev=$(cat "$stamp" 2>/dev/null)
-		[ -z "$prev" ] || [ "$prev" = "$box" ] || exit 0
-		if [ -n "$(ls "$lists/$box"/*.host-list 2>/dev/null)" ]; then
-			remove_files "$box" > /dev/null
+		bin=$host/boxmodels/$box/bin
+		mkdir -p "$bin" || exit 1
+		sed -e "s|@TARGET_DIR@|$target|g" -e "s|@PKGCONF@|$host/bin/pkgconf|g" "$template" > "$bin/.pkg-config.new" || exit 1
+		if cmp -s "$bin/.pkg-config.new" "$bin/pkg-config"; then
+			rm -f "$bin/.pkg-config.new"
 		else
-			find "$host/bin" -name '*-config' ! -name '*pkg-config' -delete 2>/dev/null
+			chmod 755 "$bin/.pkg-config.new" && mv -f "$bin/.pkg-config.new" "$bin/pkg-config" || exit 1
 		fi
-		rm -f "$stamp"
+		[ "$(readlink "$bin/$triplet-pkg-config")" = pkg-config ] || ln -sfn pkg-config "$bin/$triplet-pkg-config"
 	;;
 	*)
 		echo "host-boxmodel.sh: unknown mode '$mode'" >&2

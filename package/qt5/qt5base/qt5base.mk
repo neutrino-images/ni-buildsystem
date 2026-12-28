@@ -46,7 +46,7 @@ QT5BASE_MKSPEC_DIR = $(PKG_BUILD_DIR)/mkspecs/devices/linux-nibuild-g++
 QT5BASE_CONF_OPTS = \
 	-silent \
 	-prefix $(prefix) \
-	-hostprefix $(HOST_DIR) \
+	-hostprefix $(HOST_BOXMODEL_DIR) \
 	-headerdir $(prefix)/include/qt5 \
 	-plugindir $(prefix)/lib/qt/plugins \
 	-examplesdir $(prefix)/lib/qt/examples \

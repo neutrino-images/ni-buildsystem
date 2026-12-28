@@ -6,6 +6,12 @@
 HOST_DIR = $(BASE_DIR)/host
 HOST_DEPS_DIR = $(HOST_DIR)/.deps
 
+# what of HOST_DIR is for one box (host-boxmodel.sh): pkg-config for its
+# TARGET_DIR, the config scripts of its target packages, Qt's host tools;
+# in front of HOST_DIR in PATH (make/environment-build.mk)
+HOST_BOXMODEL_BASE = $(HOST_DIR)/boxmodels
+HOST_BOXMODEL_DIR = $(HOST_BOXMODEL_BASE)/$(BOXMODEL)
+
 # -----------------------------------------------------------------------------
 
 ifndef HOSTAR

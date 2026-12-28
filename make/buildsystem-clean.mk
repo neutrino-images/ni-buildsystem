@@ -33,6 +33,12 @@ host-clean:
 host-bin-config-clean:
 	-find $(HOST_DIR)/bin -name *-config ! -name *pkg-config -delete
 
+host-boxmodel-base-clean:
+	-rm -rf $(HOST_BOXMODEL_BASE)
+
+host-boxmodel-clean:
+	-rm -rf $(HOST_BOXMODEL_DIR)
+
 images-clean:
 	-rm -rf $(IMAGE_DIR)
 
@@ -46,21 +52,18 @@ staging-clean:
 target-base-clean:
 	-rm -rf $(TARGET_BASE)
 
-# what the target packages put into HOST_DIR first, by their lists
 target-clean:
-	-$(SUPPORT_DIR)/scripts/host-boxmodel.sh clean $(HOST_DIR) $(FILES_LIST_BASE) $(BOXMODEL)
 	-rm -rf $(TARGET_DIR)
 	-rm -rf $(FILES_LIST_DIR)
 
-# the directories of all boxes; HOST_DIR has the files of the box it is
-# for (host-boxmodel.sh), target-clean takes them out first, by its lists
-boxes-clean: target-clean build-base-clean deps-base-clean files-list-base-clean target-base-clean
+# the directories of all boxes
+boxes-clean: build-base-clean deps-base-clean files-list-base-clean host-boxmodel-base-clean target-base-clean
 
 ccache-clean:
 	@echo "Clearing $$CCACHE_DIR"
 	@$(CCACHE) -C
 
-rebuild-clean: target-clean deps-clean build-clean checkout-branches
+rebuild-clean: target-clean host-boxmodel-clean deps-clean build-clean checkout-branches
 
 all-clean: rebuild-clean staging-clean pkg-cache-clean host-clean
 	@$(call WARNING,"Any other key then CTRL-C will now remove CROSS_BASE")
@@ -87,6 +90,8 @@ PHONY += deps-clean
 PHONY += files-list-base-clean
 PHONY += host-clean
 PHONY += host-bin-config-clean
+PHONY += host-boxmodel-base-clean
+PHONY += host-boxmodel-clean
 PHONY += images-clean
 PHONY += pkg-cache-clean
 PHONY += staging-clean

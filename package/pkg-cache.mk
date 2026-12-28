@@ -4,7 +4,7 @@
 #
 # A target package that is built is packed afterwards: as .ipk for the box
 # (package/pkg-ipk.mk, IPK_MODE=package), and as build archive with all it
-# put into TARGET_DIR and HOST_DIR, unstripped, for the buildsystem
+# put into TARGET_DIR and HOST_BOXMODEL_DIR, unstripped, for the buildsystem
 # (support/scripts/pkg-cache.sh). The archive goes with a fingerprint of all
 # the build depends on. When the package is to be built again (after
 # 'make clean', say) and its fingerprint is the same, the archive is
@@ -31,7 +31,7 @@
 # Not covered are libraries configure finds in TARGET_DIR without them
 # being dependencies.
 #
-# What it put into HOST_DIR comes from its list $(FILES_LIST_DIR)/<pkg>.host-list
+# What it put into HOST_BOXMODEL_DIR comes from its list $(FILES_LIST_DIR)/<pkg>.host-list
 # (TARGET_FILES_LIST in package/pkg-utils.mk).
 #
 # A package fetched by git from a branch (master) is fetched before its
@@ -333,7 +333,7 @@ define PKG_CACHE_STORE
 	$(if $(pkg-cache-storable),
 	$(Q)$(SUPPORT_DIR)/scripts/pkg-cache.sh store $(pkgname) $(call pkg-cache-fp,$(pkgname)) \
 		$(call pkg-cache-archive,$(pkgname)) $(call pkg-cache-index,$(pkgname)) \
-		$(TARGET_DIR) $(HOST_DIR) $(FILES_LIST_DIR) \
+		$(TARGET_DIR) $(HOST_BOXMODEL_DIR) $(FILES_LIST_DIR) \
 		$(PKG_CACHE_WORK_DIR)/$(pkgname).nested || \
 		$(call WARNING,"$(pkgname) is not put into the cache; see above")))
 endef
@@ -352,7 +352,7 @@ define PKG_CACHE_RESTORE # (control-flag(s))
 	+$(MAKE) $(filter-out $(PKG_CACHE_BUILD_ONLY),$($(PKG)_DEPENDENCIES)))
 	@$(call MESSAGE,"Restoring $(pkgname) from the cache")
 	$(Q)$(SUPPORT_DIR)/scripts/pkg-cache.sh restore $(pkgname) $(call pkg-cache-archive,$(pkgname)) \
-		$(TARGET_DIR) $(HOST_DIR) $(FILES_LIST_DIR)
+		$(TARGET_DIR) $(HOST_BOXMODEL_DIR) $(FILES_LIST_DIR)
 	$(call TARGET_FILES_LIST,restored)
 	$(Q)nested=$$($(SUPPORT_DIR)/scripts/pkg-cache.sh nested $(call pkg-cache-archive,$(pkgname))); \
 		if [ -n "$$nested" ]; then $(MAKE) $$nested || exit 1; fi

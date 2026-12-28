@@ -5,7 +5,7 @@
 # pkg-files.sh restored DIR LISTDIR PKG KIND
 #
 # Records which files a package installs into DIR (the TARGET_DIR for KIND
-# target, the HOST_DIR for KIND host), as Buildroot's step_pkg_size does:
+# target, the HOST_BOXMODEL_DIR for KIND host), as Buildroot's step_pkg_size does:
 # 'before' takes a snapshot of DIR after the dependencies of PKG are
 # built, 'after' another one when PKG is done; what is new or changed
 # between them goes to LISTDIR/PKG.KIND-list, one path per line, as on the
@@ -32,8 +32,8 @@
 # package/pkg-ipk.mk).
 #
 # EXCLUDE, an extended regular expression, leaves out paths of DIR that
-# match it (as /path): for HOST_DIR, which target packages change too
-# (package/pkg-cache.mk).
+# match it (as /path): pkg-config and Python's bytecode in
+# HOST_BOXMODEL_DIR (package/pkg-utils.mk).
 
 LC_ALL=C
 

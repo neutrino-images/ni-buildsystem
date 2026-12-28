@@ -96,8 +96,9 @@ make clean
 ```
 
 Jede Box hat ihre eigenen Verzeichnisse: `root/<BOXMODEL>`,
-`.build/<Toolchain>/<BOXMODEL>`, `.deps/<BOXMODEL>` und
-`.files-list/<BOXMODEL>`. `make clean` räumt nur die der eingestellten Box
+`.build/<Toolchain>/<BOXMODEL>`, `.deps/<BOXMODEL>`,
+`.files-list/<BOXMODEL>` und `host/boxmodels/<BOXMODEL>` (pkg-config,
+Config-Skripte und Qt-Host-Tools der Box). `make clean` räumt nur die der eingestellten Box
 auf; zum Wechsel auf eine andere Box ist kein `make clean` nötig.
 
 Jedes Paket wird nach dem Bauen als .ipk gepackt (`staging/pkg-image`, die
