@@ -46,3 +46,18 @@ OPKG_TARGET_FINALIZE_HOOKS += OPKG_INSTALL_AUTOREMOVE
 
 opkg: | $(TARGET_DIR)
 	$(call autotools-package)
+
+# -----------------------------------------------------------------------------
+
+# installs the .ipk into the root filesystem of the image (rootfs-ipk in
+# make/target-rootfs.mk)
+HOST_OPKG_DEPENDENCIES = host-libarchive
+
+HOST_OPKG_CONF_OPTS = \
+	--disable-curl \
+	--disable-gpg
+
+HOST_OPKG_BINARY = $(HOST_DIR)/bin/opkg
+
+host-opkg: | $(HOST_DIR)
+	$(call host-autotools-package)

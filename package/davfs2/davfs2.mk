@@ -11,9 +11,13 @@ DAVFS2_SITE = http://download.savannah.nongnu.org/releases/davfs2
 
 DAVFS2_DEPENDENCIES = libiconv neon
 
+# its data in $(datarootdir), not /share of --prefix: /share is a link
+# (symbolic-links in make/target-rootfs.mk), and DAVFS2_TARGET_CLEANUP looks
+# there
 DAVFS2_CONF_OPTS = \
 	--prefix=$(base_prefix) \
 	--exec_prefix=$(base_prefix) \
+	--datarootdir=$(datarootdir) \
 	--docdir=$(REMOVE_docdir) \
 	--localedir=$(REMOVE_localedir)
 

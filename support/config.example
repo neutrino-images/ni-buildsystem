@@ -139,7 +139,8 @@ MAINTAINER = $(shell whoami)
 # Each package is packed after it is built: as .ipk, and with all it
 # installed into .pkg-cache/<abi>/<box model>/build/; built again with
 # nothing changed (after 'make clean', say), it is unpacked from there
-# instead (package/pkg-cache.mk).
+# instead (package/pkg-cache.mk). The root filesystem of the image is
+# installed from the .ipk with opkg (rootfs-ipk in make/target-rootfs.mk).
 # A package is built again when its own directory, its version or source,
 # its dependencies, the flags, the paths or the default options of the
 # buildsystem change; not for other changes of the makefiles of the

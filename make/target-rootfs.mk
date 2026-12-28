@@ -60,15 +60,18 @@ endif
 
 # -----------------------------------------------------------------------------
 
-# create symbolic links in TARGET_DIR
+# create symbolic links in TARGET_DIR; those of directories relative, so
+# that opkg, installing the .ipk into the root filesystem (rootfs-ipk),
+# stays in it when a path goes through one, and does not write to /usr/share
+# of the build host, say
 symbolic-links: | $(TARGET_DIR)
 	$(CD) $(TARGET_DIR); \
-		rm -rf root; ln -sf /var/root root; \
-		rm -rf run; ln -sf /var/run run; \
-		rm -rf share; ln -sf /usr/share share
+		rm -rf root; ln -sf var/root root; \
+		rm -rf run; ln -sf var/run run; \
+		rm -rf share; ln -sf usr/share share
 	$(INSTALL) -d $(TARGET_localstatedir)
 	$(CD) $(TARGET_localstatedir); \
-		rm -rf tmp; ln -sf /tmp tmp
+		rm -rf tmp; ln -sf ../tmp tmp
 	$(INSTALL) -d $(TARGET_sysconfdir)
 	$(CD) $(TARGET_sysconfdir); \
 		rm -rf mtab; ln -sf /proc/mounts mtab
@@ -125,11 +128,94 @@ endif
 
 # -----------------------------------------------------------------------------
 
-# create filesystem for our images
+# create filesystem for our images, of the .ipk
 $(ROOTFS_DIR): | $(TARGET_DIR)
 	rm -rf $(ROOTFS_DIR)
 	$(INSTALL) -d $(dir $(ROOTFS_DIR))
-	$(INSTALL_COPY) $(TARGET_DIR) $(ROOTFS_DIR)
+	$(MAKE) rootfs-ipk
+
+# -----------------------------------------------------------------------------
+
+# The root filesystem is made of the .ipk (each package is packed when it is
+# built, package/pkg-cache.mk): opkg installs them into ROOTFS_DIR, as on
+# the box, so the image has opkg's status of each, and each can be updated
+# or removed with opkg.
+#
+# These are the packages built for the box, as TARGET_DIR has them: all
+# with a file list (since 'make clean': IMAGE_PACKAGES of make/ni.mk and
+# what they need), but those with nothing for the box (headers only, say),
+# and libc and base-files (what no package installs, packed here). What
+# TARGET_DIR has but the root filesystem not is listed in
+# $(ROOTFS_IPK_MISSING).
+
+# the feeds of the box, its group and all armboxes, as on the box
+# (package/opkg/opkg.mk)
+ROOTFS_IPK_ARCHS = $(BOXMODEL) $(NI_OPKG_GROUP) $(NI_OPKG_COMMON)
+# what changes with each image, which base-files leaves out
+# (package/base-files/base-files.mk): copied from TARGET_DIR
+ROOTFS_IPK_COPY = /.version $(sysconfdir)/image-version $(sysconfdir)/issue
+
+ROOTFS_IPK_CONF = $(BUILD_DIR)/rootfs-opkg.conf
+
+# where opkg keeps its state on the box (the defaults of the opkg of the
+# image); host-opkg has those of HOST_DIR, below the root it installs into
+ROOTFS_IPK_STATE_DIR = $(localstatedir)/lib/opkg
+ROOTFS_OPKG_STATUS_IPK = $(ROOTFS_DIR)$(ROOTFS_IPK_STATE_DIR)/status
+ROOTFS_IPK_MISSING = $(BUILD_DIR)/rootfs-ipk-missing.txt
+# under fakeroot, as opkg sets the owner (root) of each file, which a user
+# cannot; the image gets its owners when it is made (make/flash-images.mk)
+ROOTFS_IPK_OPKG = IPKG_INSTROOT=$(ROOTFS_DIR) $(HOST_FAKEROOT_BINARY) -- \
+	$(HOST_OPKG_BINARY) -f $(ROOTFS_IPK_CONF) -o $(ROOTFS_DIR) --force-postinstall
+
+# host-kmod: depmod for the modules, run by the scripts of the .ipk
+rootfs-ipk: target-finish host-opkg host-kmod host-fakeroot
+	$(MAKE) base-files
+	for p in libc base-files; do \
+		grep -vsE '$(subst $(space),|,$(strip $(IPK_FILES_EXCLUDE)))' $(FILES_LIST_DIR)/$$p.target-list | grep -q . || continue; \
+		$(MAKE) $$p-ipk-pack IPK_MODE=package IPK_FEED=n IPK_RECURSE=n IPK_GROUP=n || exit 1; \
+	done
+	$(MAKE) ipk-feed IPK_MODE=package IPK_GROUP=n
+	$(if $(NI_OPKG_GROUP),$(MAKE) ipk-feed IPK_MODE=package IPK_GROUP=y)
+	$(if $(NI_OPKG_COMMON),$(MAKE) ipk-feed IPK_MODE=package IPK_GROUP=common)
+	{ \
+		echo "dest root /"; \
+		echo "arch all 1"; \
+		echo "arch noarch 1"; \
+		$(if $(NI_OPKG_COMMON),echo "arch $(NI_OPKG_COMMON) 3";) \
+		$(if $(NI_OPKG_GROUP),echo "arch $(NI_OPKG_GROUP) 5";) \
+		echo "arch $(BOXMODEL) 10"; \
+		echo "option status_file $(ROOTFS_IPK_STATE_DIR)/status"; \
+		echo "option info_dir $(ROOTFS_IPK_STATE_DIR)/info"; \
+		echo "option lists_dir $(ROOTFS_IPK_STATE_DIR)/lists"; \
+		echo "option cache_dir $(localstatedir)/cache/opkg"; \
+		echo "option lock_file $(localstatedir)/lock/opkg.lock"; \
+		for a in $(ROOTFS_IPK_ARCHS); do \
+			echo "src/gz ni-$$a file://$(PACKAGES_DIR)/$(IPK_ABI)/$$a"; \
+		done; \
+	} > $(ROOTFS_IPK_CONF)
+	$(ROOTFS_IPK_OPKG) update
+	built=$$(cd $(FILES_LIST_DIR) && ls *.target-list | sed 's/\.target-list$$//' | sort -u); \
+	avail=$$(for a in $(ROOTFS_IPK_ARCHS); do \
+		sed -n 's/^Package: //p' $(PACKAGES_DIR)/$(IPK_ABI)/$$a/Packages; done | sort -u); \
+	pkgs=$$(comm -12 <(echo "$$built") <(echo "$$avail")); \
+	$(call MESSAGE,"Installing $$(echo $$pkgs | wc -w) packages into the root filesystem"); \
+	$(ROOTFS_IPK_OPKG) install $$pkgs
+	rm -rf $(ROOTFS_DIR)$(ROOTFS_IPK_STATE_DIR)/lists $(ROOTFS_DIR)$(localstatedir)/cache/opkg \
+		$(ROOTFS_DIR)$(localstatedir)/lock/opkg.lock
+	@test -s $(ROOTFS_OPKG_STATUS_IPK) || \
+		{ echo "opkg wrote no status to $(ROOTFS_OPKG_STATUS_IPK)"; false; }
+	@test ! -e $(ROOTFS_DIR)$(HOST_DIR) || \
+		{ echo "opkg wrote to $(ROOTFS_DIR)$(HOST_DIR)"; false; }
+	for f in $(ROOTFS_IPK_COPY); do \
+		if [ -e $(TARGET_DIR)$$f ]; then $(INSTALL) -d $(ROOTFS_DIR)$$(dirname $$f) && cp -a $(TARGET_DIR)$$f $(ROOTFS_DIR)$$f || exit 1; fi; \
+	done
+	cd $(TARGET_DIR) && find . ! -type d | sed 's,^\.,,' | \
+		grep -vE '$(subst $(space),|,$(strip $(IPK_FILES_EXCLUDE)))' | \
+		while IFS= read -r f; do \
+			[ -e "$(ROOTFS_DIR)$$f" ] || [ -L "$(ROOTFS_DIR)$$f" ] || echo "$$f"; \
+		done > $(ROOTFS_IPK_MISSING)
+	@$(call MESSAGE,"Root filesystem: $$(grep -c '^Package: ' $(ROOTFS_OPKG_STATUS_IPK)) packages$(comma) \
+		$$(grep -c . $(ROOTFS_IPK_MISSING)) files of TARGET_DIR not in it$(comma) see $(ROOTFS_IPK_MISSING)")
 
 # -----------------------------------------------------------------------------
 
@@ -206,6 +292,10 @@ ifneq ($(BS_PACKAGE_OPKG_FEED_URL),)
 		} > $(ROOTFS_DIR)$(sysconfdir)/opkg/ni-addons.conf; \
 	fi
 endif
+
+# -----------------------------------------------------------------------------
+
+PHONY += rootfs-ipk
 
 # -----------------------------------------------------------------------------
 

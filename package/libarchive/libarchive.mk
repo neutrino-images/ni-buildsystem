@@ -31,3 +31,12 @@ LIBARCHIVE_CONF_OPTS = \
 
 libarchive: | $(TARGET_DIR)
 	$(call autotools-package)
+
+# -----------------------------------------------------------------------------
+
+# for host-opkg; gzip goes by the gzip program, as on the box
+HOST_LIBARCHIVE_CONF_OPTS = \
+	$(LIBARCHIVE_CONF_OPTS)
+
+host-libarchive: | $(HOST_DIR)
+	$(call host-autotools-package)
