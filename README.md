@@ -100,7 +100,15 @@ Jede Box hat ihre eigenen Verzeichnisse: `.build/<Toolchain>/<BOXMODEL>`
 so teilen sich die Boxen einer Toolchain die Treffer von ccache), `.deps/<BOXMODEL>`,
 `.files-list/<BOXMODEL>` und `host/boxmodels/<BOXMODEL>` (pkg-config,
 Config-Skripte und Qt-Host-Tools der Box). `make clean` räumt nur die der eingestellten Box
-auf; zum Wechsel auf eine andere Box ist kein `make clean` nötig.
+auf.
+
+Gemeinsam für alle Boxen bleiben aber `host` und `source`; die Zweige in
+`source` (Kernel, ffmpeg, libstb-hal, neutrino) stellt `make clean` für die
+eingestellte Box ein. Nach einem Wechsel des BOXMODEL deshalb zuerst
+```bash
+make clean
+```
+Was sich nicht geändert hat, wird danach aus `.pkg-cache` ausgepackt.
 
 Jedes Paket wird nach dem Bauen als .ipk gepackt (`staging/pkg-image`, die
 Add-ons in `staging/pkg-addons`) und in `.pkg-cache` abgelegt; unverändert

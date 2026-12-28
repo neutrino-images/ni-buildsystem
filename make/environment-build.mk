@@ -89,9 +89,10 @@ DL_DIR        = $(BASE_DIR)/download
 
 # Each box has its own build directory (by the toolchain, then the box),
 # stamps, file lists and TARGET_DIR (make/environment-target.mk); 'make
-# clean' removes only those of BOXMODEL, and building for another box
-# needs no 'make clean' before. HOST_DIR is shared; what of it is for one
-# box is in HOST_BOXMODEL_DIR (make/environment-host.mk).
+# clean' removes only those of BOXMODEL. HOST_DIR is shared, what of it is
+# for one box is in HOST_BOXMODEL_DIR (make/environment-host.mk); and
+# SOURCE_DIR, whose branches 'make clean' sets for BOXMODEL
+# (checkout-branches): after another BOXMODEL is set, 'make clean' first.
 BUILD_BASE    = $(BASE_DIR)/.build
 BUILD_DIR     = $(BUILD_BASE)/$(notdir $(CROSS_DIR))/$(BOXMODEL)
 DEPS_BASE     = $(BASE_DIR)/.deps
