@@ -13,8 +13,22 @@ PYTHON3_SITE = https://www.python.org/ftp/python/$(PYTHON3_VERSION)
 PYTHON3_DEPENDENCIES = host-python3 \
 	libffi ncurses sqlite bzip2 xz zlib expat openssl
 
-# no cleanup
-PYTHON3_KEEP_BUILD_DIR = YES
+# What the python packages are built against (PKG_PYTHON_PROJECT_BASE in
+# package/pkg-python.mk): the host python takes it for the build directory
+# of python (Modules/Setup*), and so the headers of the target (Include/,
+# pyconfig.h) and the Makefile. Installed from the build directory into
+# the include directory: not into the .ipk, but into the cache, so python
+# need not keep its build directory and is unpacked from the cache.
+PYTHON3_PROJECT_BASE = $(TARGET_includedir)/python$(PYTHON3_VERSION_MAJOR)-build
+
+define PYTHON3_INSTALL_PROJECT_BASE
+	rm -rf $(PYTHON3_PROJECT_BASE)
+	$(INSTALL) -d $(PYTHON3_PROJECT_BASE)/Modules
+	cp -a $(PKG_BUILD_DIR)/Include $(PKG_BUILD_DIR)/pyconfig.h $(PKG_BUILD_DIR)/Makefile \
+		$(PYTHON3_PROJECT_BASE)
+	cp -a $(PKG_BUILD_DIR)/Modules/Setup* $(PYTHON3_PROJECT_BASE)/Modules
+endef
+PYTHON3_POST_INSTALL_HOOKS += PYTHON3_INSTALL_PROJECT_BASE
 
 #PYTHON3_AUTORECONF = YES
 

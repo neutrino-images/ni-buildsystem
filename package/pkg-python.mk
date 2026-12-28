@@ -23,7 +23,7 @@ HOST_PYTHON_PATH = $(HOST_PYTHON_LIB_DIR)
 # -----------------------------------------------------------------------------
 
 PKG_PYTHON_HOST_PLATFORM = $(TARGET_ARCH)-linux
-PKG_PYTHON_PROJECT_BASE = $(BUILD_DIR)/$(PYTHON3_DIR)
+PKG_PYTHON_PROJECT_BASE = $(PYTHON3_PROJECT_BASE)
 
 # basename does not evaluate if a file exists, so we must check to ensure
 # the _sysconfigdata__linux_*.py file exists. The "|| true" is added to return
