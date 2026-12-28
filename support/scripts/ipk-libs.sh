@@ -2,33 +2,45 @@
 #
 # ipk-libs.sh READELF ROOT DATA IMAGE_PROVIDES LISTDIR SELF [DLOPEN]
 #
-# For the .ipk add-on SELF (package/pkg-ipk.mk) whose files are in DATA,
+# For the .ipk SELF (package/pkg-ipk.mk) whose files are in DATA,
 # works out where the shared libraries its ELF files need come from:
 #
 # - from the image, if it provides them (IMAGE_PROVIDES, one entry per line,
 #   see elf-deps.sh provides): a dependency on the image
 # - from another package, which installed the library into ROOT (the
 #   TARGET_DIR) according to its file list in LISTDIR (pkg-files.sh): that
-#   package becomes an add-on of its own, and a dependency
+#   package is packed too, and becomes a dependency
 # - else the library is taken along from ROOT/lib or ROOT/usr/lib into DATA,
 #   with the links to it, and so on for what it needs, with a warning
 #
 # Prints one line per result:
-#   ipk <pkg>      a package to pack as add-on of its own
+#   ipk <pkg>      another package to pack
 #   depends <dep>  a dependency of SELF: on the image a soname, or
-#                  <soname>:<version>; on another add-on its package
-#                  name, once, whatever SELF needs of it
+#                  <soname>:<version>; on another package its name, once,
+#                  whatever SELF needs of it
 #
-# The name of the add-on, not each of its sonames and symbol versions: opkg
-# resolves each entry of Depends on its own, and one add-on satisfying
+# The name of the package, not each of its sonames and symbol versions: opkg
+# resolves each entry of Depends on its own, and one package satisfying
 # several of them makes it say "Breaking circular dependency" for each but
 # the first.
 #
-# DLOPEN are sonames the add-on opens with dlopen(), which no NEEDED entry
-# names; they count as needed too, but one that is nowhere is only left
-# out, with a warning. It fails when a library the add-on needs is nowhere,
-# or when the image has a library but not a symbol version of it the add-on
-# needs (an older image than the one it was built for).
+# DLOPEN are sonames SELF opens with dlopen(), which no NEEDED entry names;
+# they count as needed too, but one that is nowhere is only left out, with a
+# warning. It fails when a library SELF needs is nowhere, or when the image
+# has a library but not a symbol version of it SELF needs (an older image
+# than the one it was built for).
+#
+# Scripts need their interpreter (#!/bin/sh, #!/usr/bin/env python3), and
+# Python modules (/usr/lib/python3.*/) python3: the package whose file list
+# has it is packed and becomes a dependency too, unless the image has it
+# (IPK_IMAGE_ROOT, its root filesystem) or SELF itself. An interpreter in
+# IPK_INTERPRETERS (<path>=<package>, the applets of busybox) that no file
+# list has becomes a dependency on that package all the same: a package
+# packed before busybox is built needs it too.
+#
+# With IPK_MODE=package (every package as .ipk, no image to depend on)
+# IMAGE_PROVIDES is empty and a library no package has is an error, not
+# taken along: it would be in two packages then.
 
 LC_ALL=C
 
@@ -39,6 +51,8 @@ image=$4
 listdir=$5
 self=$6
 dlopen=$7
+image_root=$IPK_IMAGE_ROOT
+mode=${IPK_MODE:-addon}
 
 deps=$(dirname "$0")/elf-deps.sh
 filter=$(dirname "$0")/elf-filter.sh
@@ -56,13 +70,14 @@ data_provides()
 	"$deps" provides "$readelf" "$data/lib" "$data/usr/lib"
 }
 
-# the package whose file list has the library
-owner()
+# the package whose file list has one of the paths
+owner_of_path()
 {
-	local l
+	local l p args=()
+	for p; do args+=(-e "$p"); done
 	for l in "$listdir"/*.target-list; do
 		[ -e "$l" ] && [ "$l" != "$listdir/$self.target-list" ] || continue
-		if grep -qxF -e "/lib/$1" -e "/usr/lib/$1" "$l"; then
+		if grep -qxF "${args[@]}" "$l"; then
 			l=${l##*/}
 			echo "${l%.target-list}"
 			return
@@ -70,11 +85,59 @@ owner()
 	done
 }
 
+# the package IPK_INTERPRETERS names for the path
+interpreter_package()
+{
+	local e
+	for e in $IPK_INTERPRETERS; do
+		[ "${e%%=*}" = "$1" ] && { echo "${e#*=}"; return; }
+	done
+}
+
+# the package whose file list has the library
+owner()
+{
+	owner_of_path "/lib/$1" "/usr/lib/$1"
+}
+
+# the interpreters the scripts and Python modules in DATA need, as paths on
+# the box; '#!/usr/bin/env foo' needs env and foo
+interpreters()
+{
+	local f line interp arg d
+	find "$data" -type f | while IFS= read -r f; do
+		IFS= read -r -n 2 line < "$f" 2>/dev/null
+		[ "$line" = '#!' ] || continue
+		IFS= read -r line < "$f"
+		line=${line#\#!}
+		read -r interp arg _ <<< "$line"
+		[ -n "$interp" ] || continue
+		echo "$interp"
+		if [ "${interp##*/}" = env ] && [ -n "$arg" ]; then
+			case "$arg" in
+				/*) echo "$arg" ;;
+				-*) ;;
+				*)
+					for d in /bin /sbin /usr/bin /usr/sbin; do
+						if [ -e "$root$d/$arg" ] || [ -L "$root$d/$arg" ]; then
+							echo "$d/$arg"
+							break
+						fi
+					done
+				;;
+			esac
+		fi
+	done
+	if [ -n "$(find "$data" -path "$data/usr/lib/python3*/*" -type f -print -quit)" ]; then
+		echo /usr/bin/python3
+	fi
+}
+
 owners=" "
 owned=" "
 declare -A owner_of
 while :; do
-	# needed sonames that neither DATA, the image nor another add-on provides
+	# needed sonames that neither DATA, the image nor another package provides
 	missing=$(comm -23 <(data_needs | grep -v ':') \
 		<(sort -u <(data_provides) "$image" <(for so in $owned; do echo "$so"; done)))
 	[ -z "$missing" ] && break
@@ -89,7 +152,10 @@ while :; do
 		fi
 		found=
 		for d in /lib /usr/lib; do
-			if [ -e "$root$d/$so" ]; then
+			if [ -e "$root$d/$so" ] && [ "$mode" = package ]; then
+				echo "ipk-libs.sh: no package has $d/$so" >&2
+				exit 1
+			elif [ -e "$root$d/$so" ]; then
 				(cd "$root" && cp -a --parents ".$d/$so" "$data") || exit 1
 				real=$(cd "$root" && realpath --relative-to=. ".$d/$so")
 				(cd "$root" && cp -a --parents "./$real" "$data") || exit 1
@@ -116,7 +182,7 @@ done
 
 depends=$(comm -23 <(data_needs) <(data_provides))
 
-# what the image must have: all but what the other add-ons bring
+# what the image must have: all but what the other packages bring
 unmet=$(printf '%s\n' "$depends" | grep -v '^$' | while IFS= read -r d; do
 	case "$owned" in *" ${d%%:*} "*) continue ;; esac
 	echo "$d"
@@ -126,10 +192,39 @@ if [ -n "$unmet" ]; then
 	exit 1
 fi
 
-for pkg in $owners; do echo "ipk $pkg"; done
-# on another add-on by its name, on the image by soname and symbol version
-printf '%s\n' "$depends" | grep -v '^$' | while IFS= read -r d; do
-	so=${d%%:*}
-	echo "${owner_of[$so]:-$d}"
-done | sort -u | sed 's/^/depends /'
+# the packages of the interpreters (interp_fixed: of IPK_INTERPRETERS,
+# a dependency, but not packed here)
+interp_owners=" "
+interp_fixed=" "
+for p in $(interpreters | sort -u); do
+	[ -e "$data$p" ] || [ -L "$data$p" ] && continue
+	grep -qxF "$p" "$listdir/$self.target-list" 2>/dev/null && continue
+	if [ -n "$image_root" ] && { [ -e "$image_root$p" ] || [ -L "$image_root$p" ]; }; then
+		continue
+	fi
+	pkg=$(owner_of_path "$p")
+	fixed=$(interpreter_package "$p")
+	if [ -n "$pkg" ]; then
+		echo "ipk-libs.sh: $p comes from $pkg" >&2
+		case "$interp_owners" in *" $pkg "*) ;; *) interp_owners="$interp_owners$pkg " ;; esac
+	elif [ -n "$fixed" ]; then
+		[ "$fixed" = "$self" ] && continue
+		echo "ipk-libs.sh: $p comes from $fixed" >&2
+		case "$interp_fixed" in *" $fixed "*) ;; *) interp_fixed="$interp_fixed$fixed " ;; esac
+	elif [ -e "$root$p" ] || [ -L "$root$p" ]; then
+		echo "ipk-libs.sh: WARNING: no package has $p, which scripts of $self need" >&2
+	else
+		echo "ipk-libs.sh: WARNING: $p, which scripts of $self need, is nowhere" >&2
+	fi
+done
+
+for pkg in $owners $interp_owners; do echo "ipk $pkg"; done | sort -u
+# on another package by its name, on the image by soname and symbol version
+{
+	printf '%s\n' "$depends" | grep -v '^$' | while IFS= read -r d; do
+		so=${d%%:*}
+		echo "${owner_of[$so]:-$d}"
+	done
+	for pkg in $interp_owners $interp_fixed; do echo "$pkg"; done
+} | sort -u | sed 's/^/depends /'
 exit 0

@@ -2,13 +2,13 @@
 #
 # ipk-feed.sh FEED ARCH
 #
-# Makes FEED, where the add-ons of architecture ARCH (the box model, or its
+# Makes FEED, where the .ipk of architecture ARCH (the box model, or its
 # group) are packed to (package/pkg-ipk.mk), an opkg feed: of each package
 # only the newest .ipk stays, the older ones are removed, and the index
 # opkg reads is written (Packages, and Packages.gz for 'src/gz'): the
 # control of each package with Filename, Size, MD5sum and SHA256sum.
 #
-# The newest is the one written last, as the version of an add-on ends in
+# The newest is the one written last, as the version of a package ends in
 # the date of its build.
 
 LC_ALL=C

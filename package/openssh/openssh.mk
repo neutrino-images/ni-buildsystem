@@ -11,6 +11,9 @@ OPENSSH_SITE = https://artfiles.org/openbsd/OpenSSH/portable
 
 OPENSSH_DEPENDENCIES = openssl zlib
 
+# its scp replaces the one of dropbear
+OPENSSH_IPK_OVERWRITES = dropbear
+
 ifeq ($(BS_PACKAGE_LIBXCRYPT),y)
   OPENSSH_DEPENDENCIES += libxcrypt
 endif

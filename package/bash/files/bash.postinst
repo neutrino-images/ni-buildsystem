@@ -1,0 +1,6 @@
+#!/bin/sh
+# /bin/bash in /etc/shells (of busybox): dropbear and other login tools
+# reject a user whose shell is not listed there
+shells="${PKG_ROOT%/}/etc/shells"
+grep -qsxF /bin/bash "$shells" || echo /bin/bash >> "$shells"
+exit 0

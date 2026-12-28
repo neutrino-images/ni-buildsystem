@@ -1,0 +1,7 @@
+#!/bin/sh
+# bash is gone: /bin/bash out of /etc/shells again
+shells="${PKG_ROOT%/}/etc/shells"
+if [ "$1" = remove ] && [ -f "$shells" ]; then
+	sed -i '\#^/bin/bash$#d' "$shells"
+fi
+exit 0

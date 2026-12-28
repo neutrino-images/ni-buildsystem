@@ -8,13 +8,22 @@
 # 'before' takes a snapshot of DIR after the dependencies of PKG are
 # built, 'after' another one when PKG is done; what is new or changed
 # between them goes to LISTDIR/PKG.KIND-list, one path per line, as on the
-# box (/usr/bin/foo).
+# box (/usr/bin/foo). Empty directories PKG made count
+# too, as the .ipk needs them (a spool directory, say); a directory can be
+# in several lists.
 #
 # A file of another package's list (of the same KIND) that PKG changed is
 # moved to PKG's list, with a warning: the last package that writes a file
-# owns it.
+# owns it. It is noted in LISTDIR/PKG.KIND-overwrites, '<path> <package>' per line, for packing PKG
+# as .ipk (package/pkg-ipk.mk); the note stays while the file is PKG's.
+# When PKG is built again and leaves such a file, it goes back to the
+# package it came from.
 # Packages built while PKG is (a hook that runs $(MAKE) <pkg>) keep their
 # files.
+#
+# PKG_FILES_QUIET in the environment, an extended regular expression: no
+# warning for files that match it (what is not packed, IPK_FILES_EXCLUDE of
+# package/pkg-ipk.mk).
 #
 # EXCLUDE, an extended regular expression, leaves out paths of DIR that
 # match it (as /path): for HOST_DIR, which target packages change too
@@ -36,11 +45,12 @@ esac
 
 state=$listdir/$pkg.$kind-before
 list=$listdir/$pkg.$kind-list
+overwrites=$listdir/$pkg.$kind-overwrites
 
 snapshot()
 {
 	[ -d "$dir" ] || return 0
-	(cd "$dir" && find . \( -type f -o -type l \) -printf '%T@:%i:%#m:%y:%s,%p\n') \
+	(cd "$dir" && find . \( -type f -o -type l -o -type d -empty \) -printf '%T@:%i:%#m:%y:%s,%p\n') \
 		| EXCLUDE=$exclude awk '{ p = $0; sub(/^[^,]*,\./, "", p); if (ENVIRON["EXCLUDE"] == "" || p !~ ENVIRON["EXCLUDE"]) print }' | sort
 }
 
@@ -52,15 +62,28 @@ case "$mode" in
 	;;
 	after)
 		[ -f "$state" ] || { echo "pkg-files.sh: no snapshot for $pkg" >&2; exit 1; }
+		snapshot | comm -13 "$state" - | sed 's/^[^,]*,\.//' | sort -u > "$list.fresh"
+		# a rebuild keeps the files it left as they were; but one it took
+		# from another package before (PKG.KIND-overwrites) and left now goes
+		# back to that one
 		{
-			snapshot | comm -13 "$state" - | sed 's/^[^,]*,\.//'
-			# a rebuild keeps the files it left as they were
+			cat "$list.fresh"
 			if [ -f "$list" ]; then
 				while IFS= read -r f; do
-					[ -e "$dir$f" -o -L "$dir$f" ] && echo "$f"
+					[ -e "$dir$f" -o -L "$dir$f" ] || continue
+					o=
+					[ -f "$overwrites" ] && o=$(awk -v f="$f" '$1 == f { print $2; exit }' "$overwrites")
+					if [ -n "$o" ] && ! grep -qxF "$f" "$list.fresh" && [ -f "$listdir/$o.$kind-list" ]; then
+						echo "pkg-files.sh: $pkg leaves $f, back to $o" >&2
+						echo "$f" >> "$listdir/$o.$kind-list"
+						sort -u -o "$listdir/$o.$kind-list" "$listdir/$o.$kind-list"
+						continue
+					fi
+					echo "$f"
 				done < "$list"
 			fi
 		} | sort -u > "$list.new"
+		rm -f "$list.fresh"
 		# a package built in between, e.g. with $(MAKE) <pkg> from a hook,
 		# recorded its files itself: they stay its own
 		for other in "$listdir"/*.$kind-list; do
@@ -69,20 +92,38 @@ case "$mode" in
 			mv "$list.tmp" "$list.new"
 		done
 		rm -f "$state"
-		# files of other packages that this one wrote again
+		# what PKG overwrote before, while the file is still its own
+		if [ -f "$overwrites" ]; then
+			while read -r f o; do
+				grep -qxF "$f" "$list.new" && printf '%s %s\n' "$f" "$o"
+			done < "$overwrites"
+		fi > "$overwrites.new"
+		# files of other packages that this one wrote again; a directory
+		# stays in all lists that have it
 		for other in "$listdir"/*.$kind-list; do
 			[ -e "$other" ] && [ "$other" != "$list" ] || continue
-			taken=$(grep -Fxf "$list.new" "$other")
+			taken=$(grep -Fxf "$list.new" "$other" | while IFS= read -r f; do
+				[ -d "$dir$f" ] && [ ! -L "$dir$f" ] || echo "$f"
+			done)
 			[ -n "$taken" ] || continue
 			o=${other##*/}
 			o=${o%.$kind-list}
 			for f in $taken; do
-				echo "pkg-files.sh: WARNING: $pkg overwrites $f of $o" >&2
+				# not for what is not packed anyway (PKG_FILES_QUIET: docs,
+				# man pages, the index of the kernel modules), which many
+				# packages install or write alike
+				if [ -z "$PKG_FILES_QUIET" ] || ! printf '%s\n' "$f" | grep -qE "$PKG_FILES_QUIET"; then
+					echo "pkg-files.sh: WARNING: $pkg overwrites $f of $o" >&2
+				fi
+				printf '%s %s\n' "$f" "$o" >> "$overwrites.new"
 			done
-			grep -vFxf "$list.new" "$other" > "$other.tmp"
+			grep -vFxf <(printf '%s\n' $taken) "$other" > "$other.tmp"
 			mv "$other.tmp" "$other"
 		done
 		mv "$list.new" "$list"
+		sort -u "$overwrites.new" > "$overwrites"
+		rm -f "$overwrites.new"
+		[ -s "$overwrites" ] || rm -f "$overwrites"
 	;;
 	*)
 		echo "usage: $0 before|after DIR LISTDIR PKG target|host [EXCLUDE]" >&2

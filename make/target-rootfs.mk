@@ -33,7 +33,7 @@ $(TARGET_DIR)/.version: | $(TARGET_DIR)
 ifeq ($(BOXTYPE),$(filter $(BOXTYPE),armbox mipsbox))
 	echo "imagedir=$(IMAGE_SUBDIR)"						>> $(@)
 endif
-# the ABI level of the .ipk add-ons the image takes (package/pkg-ipk.mk)
+# the ABI level of the .ipk the image takes (package/pkg-ipk.mk)
 	echo "ipk-abi=$(IPK_ABI)"						>> $(@)
 # Image info shows gui as GUI;
 # neutrino and libstb-hal tell which of their states the image holds

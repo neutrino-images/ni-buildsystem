@@ -4,6 +4,7 @@
 /.build
 /.deps
 /.files-list
+/.pkg-cache
 /.log
 /generic-pc
 /cross*

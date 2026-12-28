@@ -137,6 +137,13 @@ define BUSYBOX_ADD_TO_SHELLS
 endef
 BUSYBOX_POST_INSTALL_HOOKS += BUSYBOX_ADD_TO_SHELLS
 
+# the paths of the applets, for the .ipk of busybox and of packages with
+# a file at such a path (support/scripts/ipk-scripts.sh)
+define BUSYBOX_INSTALL_LINKS_LIST
+	$(INSTALL_DATA) -D $(PKG_BUILD_DIR)/busybox.links $(TARGET_datadir)/busybox/busybox.links
+endef
+BUSYBOX_POST_INSTALL_HOOKS += BUSYBOX_INSTALL_LINKS_LIST
+
 define BUSYBOX_INSTALL_LINK_ENV
 	ln -sf /bin/env $(TARGET_bindir)/env
 endef

@@ -918,7 +918,8 @@ endef
 HOST_FILES_LIST_EXCLUDE = ^/\.deps(/|$$)|^/\.(boxmodel|target-dir)|/__pycache__/|\.pyc$$
 
 define TARGET_FILES_LIST # (before|after)
-	$(Q)$(SUPPORT_DIR)/scripts/pkg-files.sh $(1) $(TARGET_DIR) $(FILES_LIST_DIR) $(pkgname) target
+	$(Q)PKG_FILES_QUIET='$(subst $(space),|,$(strip $(IPK_FILES_EXCLUDE)))' \
+		$(SUPPORT_DIR)/scripts/pkg-files.sh $(1) $(TARGET_DIR) $(FILES_LIST_DIR) $(pkgname) target
 	$(Q)$(SUPPORT_DIR)/scripts/pkg-files.sh $(1) $(HOST_DIR) $(FILES_LIST_DIR) $(pkgname) host '$(HOST_FILES_LIST_EXCLUDE)'
 endef
 

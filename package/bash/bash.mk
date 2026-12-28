@@ -33,14 +33,9 @@ define BASH_TARGET_CLEANUP
 endef
 BASH_TARGET_FINALIZE_HOOKS += BASH_TARGET_CLEANUP
 
-# Add /bin/bash to /etc/shells otherwise some login tools like dropbear
-# can reject the user connection. See man shells.
-define BASH_ADD_TO_SHELLS
-	test -d $(TARGET_sysconfdir) || $(INSTALL) -d $(TARGET_sysconfdir)
-	grep -qsE '^/bin/bash$$' $(TARGET_sysconfdir)/shells \
-		|| echo "/bin/bash" >> $(TARGET_sysconfdir)/shells
-endef
-BASH_TARGET_FINALIZE_HOOKS += BASH_ADD_TO_SHELLS
+# /bin/bash goes into /etc/shells, otherwise some login tools like dropbear
+# can reject the user connection (see man shells); the file is busybox's,
+# so the scripts of the .ipk do it (files/bash.postinst, files/bash.postrm)
 
 bash: | $(TARGET_DIR)
 	$(call autotools-package)

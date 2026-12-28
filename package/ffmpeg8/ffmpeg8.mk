@@ -395,5 +395,9 @@ define FFMPEG8_CONFIGURE_CMDS
 		$($(PKG)_CONF_ENV) ./configure $($(PKG)_CONF_OPTS)
 endef
 
+# one of the versions of ffmpeg (package/ffmpeg) as .ipk (package/pkg-ipk.mk)
+FFMPEG8_IPK_PROVIDES = ffmpeg
+FFMPEG8_IPK_CONFLICTS = ffmpeg2 ffmpeg6 ffmpeg9
+
 ffmpeg8: | $(TARGET_DIR)
 	$(call autotools-package)

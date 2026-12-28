@@ -2,13 +2,13 @@
 #
 # ipk-abi.sh CC
 #
-# Prints the ABI level of the .ipk add-ons (package/pkg-ipk.mk): the gcc
-# and the C library version of the toolchain CC belongs to, as
+# Prints the ABI level of the .ipk (package/pkg-ipk.mk): the gcc and the
+# C library version of the toolchain CC belongs to, as
 # gcc<version>-glibc<version>, e.g. gcc16.2.0-glibc2.44, or
 # gcc<version>-uclibc<version> for uClibc-ng (cst hd2), which claims to be
 # glibc 2.2 in features.h. The image and its
-# add-ons are built with that toolchain, and the add-ons need the
-# libraries of the image in the versions it brings (libc, libstdc++,
+# packages are built with that toolchain, and the packages need the
+# libraries of the toolchain in the versions it brings (libc, libstdc++,
 # libgcc_s), so all images of one level can share one feed.
 #
 # The versions are those of the toolchain in use, which after
