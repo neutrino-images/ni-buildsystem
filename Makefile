@@ -275,8 +275,14 @@ pkg-mk-dependencies = $(if $(filter-out $(origin $(1)),undefined),$($(1)))
 PKG_MK_PREREQUISITES := $(shell grep -H -o -E '^(host-)?[a-z0-9][a-z0-9._+-]*:' package/*/*.mk package/*/*/*.mk 2>/dev/null | \
 	awk -F: '{ n = split($$1, d, "/"); if ($$2 == d[n-1] || $$2 == "host-" d[n-1]) print $$2 "|" $$1 }')
 $(foreach p,$(PKG_MK_PREREQUISITES),\
-	$(eval $(word 1,$(subst |, ,$(p))): $(word 2,$(subst |, ,$(p))) | \
-		$(filter-out $(PKG_CACHE_BUILD_ONLY),$(call pkg-mk-dependencies,$(call UPPERCASE,$(word 1,$(subst |, ,$(p))))_DEPENDENCIES))))
+	$(eval PKG_MK_DEPENDENCIES_$(word 1,$(subst |, ,$(p))) := \
+		$(filter-out $(PKG_CACHE_BUILD_ONLY),$(call pkg-mk-dependencies,$(call UPPERCASE,$(word 1,$(subst |, ,$(p))))_DEPENDENCIES)))\
+	$(eval $(word 1,$(subst |, ,$(p))): $(word 2,$(subst |, ,$(p))) | $$(PKG_MK_DEPENDENCIES_$(word 1,$(subst |, ,$(p))))))
+# what of <PKG>_DEPENDENCIES (1) the recipe of the package still has to
+# make: these are made before it already
+pkg-recipe-dependencies = $(filter-out $(call pkg-mk-dependencies,PKG_MK_DEPENDENCIES_$(pkgname)),$(1))
+else
+pkg-recipe-dependencies = $(1)
 endif
 
 include make/ni.mk

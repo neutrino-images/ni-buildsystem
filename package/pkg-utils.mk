@@ -678,10 +678,13 @@ endef
 
 # -----------------------------------------------------------------------------
 
-# resolve dependencies
+# resolve dependencies; those that are order-only prerequisites of the
+# package's target (Makefile, BS_REBUILD_ON_MK_CHANGE) are made already,
+# without another make for them
 define DEPENDENCIES
+	$(if $(call pkg-recipe-dependencies,$($(PKG)_DEPENDENCIES)),
 	@$(call MESSAGE,"Resolving dependencies for $(pkgname)")
-	+$(MAKE) $($(PKG)_DEPENDENCIES)
+	+$(MAKE) $(call pkg-recipe-dependencies,$($(PKG)_DEPENDENCIES)))
 endef
 
 # helpers to resolve dependencies only

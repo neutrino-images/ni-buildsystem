@@ -352,9 +352,9 @@ PKG_CACHE_BUILD_ONLY = kernel-headers kernel-tarball
 define PKG_CACHE_RESTORE # (control-flag(s))
 	$(eval $(pkg-check-variables))
 	$(call STARTUP)
-	$(if $(filter-out $(PKG_CACHE_BUILD_ONLY),$($(PKG)_DEPENDENCIES)),
+	$(if $(call pkg-recipe-dependencies,$(filter-out $(PKG_CACHE_BUILD_ONLY),$($(PKG)_DEPENDENCIES))),
 	@$(call MESSAGE,"Resolving dependencies for $(pkgname)")
-	+$(MAKE) $(filter-out $(PKG_CACHE_BUILD_ONLY),$($(PKG)_DEPENDENCIES)))
+	+$(MAKE) $(call pkg-recipe-dependencies,$(filter-out $(PKG_CACHE_BUILD_ONLY),$($(PKG)_DEPENDENCIES))))
 	@$(call MESSAGE,"Restoring $(pkgname) from the cache")
 	$(Q)$(SUPPORT_DIR)/scripts/pkg-cache.sh restore $(pkgname) $(call pkg-cache-archive,$(pkgname)) \
 		$(TARGET_DIR) $(HOST_BOXMODEL_DIR) $(FILES_LIST_DIR)
