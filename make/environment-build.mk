@@ -114,8 +114,9 @@ UPDATE_DIR    = $(STAGING_DIR)/updates
 # (package/pkg-ipk.mk)
 ADDONS_DIR    = $(STAGING_DIR)/pkg-addons
 PACKAGES_DIR  = $(STAGING_DIR)/pkg-image
-# what the feeds need not have: the checksums of the .ipk
-# (package/pkg-ipk.mk); it stays with 'make clean'
+# what the feeds need not have: the build archives and fingerprints
+# (package/pkg-cache.mk), the checksums of the .ipk (package/pkg-ipk.mk);
+# it stays with 'make clean' ('make pkg-cache-clean', 'make distclean')
 CACHE_DIR     = $(BASE_DIR)/.pkg-cache
 CROSS_BASE    = $(BASE_DIR)/cross
 CROSS_DIR    ?= $(CROSS_BASE)/$(TARGET_ARCH)-$(TARGET_OS)-$(KERNEL_VERSION)

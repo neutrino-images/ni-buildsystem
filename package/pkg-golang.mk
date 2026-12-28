@@ -98,11 +98,12 @@ define golang-package
 	$(eval PKG_MODE = $(pkg-mode))
 	$(if $(filter $(GO_TARGET_ARCH_SUPPORTS),YES),,\
 		$(error $(pkgname): Go packages are not supported on $(BOXMODEL) ($(TARGET_ARCH)/$(TARGET_CPU), kernel $(KERNEL_VERSION))))
+	$(if $(pkg-cache-hit),$(call PKG_CACHE_RESTORE,$(1)),
 	$(call PREPARE,$(1))
 	$(if $(filter $(1),$(PKG_NO_CONFIGURE)),,$(call GOLANG_CONFIGURE))
 	$(if $(filter $(1),$(PKG_NO_BUILD)),,$(call GOLANG_BUILD))
 	$(if $(filter $(1),$(PKG_NO_INSTALL)),,$(call GOLANG_INSTALL))
-	$(call FOLLOWUP,$(1))
+	$(call FOLLOWUP,$(1)))
 endef
 
 # -----------------------------------------------------------------------------

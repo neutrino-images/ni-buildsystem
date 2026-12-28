@@ -13,9 +13,10 @@ endef
 
 define individual-package
 	$(eval PKG_MODE = $(pkg-mode))
+	$(if $(pkg-cache-hit),$(call PKG_CACHE_RESTORE,$(1)),
 	$(call PREPARE,$(1))
 	$(if $($(PKG)_INDIVIDUAL_HOOKS),$(call INDIVIDUAL_HOOKS))
-	$(call FOLLOWUP,$(1))
+	$(call FOLLOWUP,$(1)))
 endef
 
 # -----------------------------------------------------------------------------

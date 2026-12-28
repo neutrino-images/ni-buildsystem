@@ -43,9 +43,10 @@ endef
 
 define luke-package
 	$(eval PKG_MODE = $(pkg-mode))
+	$(if $(pkg-cache-hit),$(call PKG_CACHE_RESTORE,$(1)),
 	$(call PREPARE,$(1))
 	$(if $($(PKG)_CONFIGURE_CMDS),$(call LUKE_CONFIGURE))
 	$(if $(filter $(1),$(PKG_NO_BUILD)),,$(call LUKE_BUILD))
 	$(if $(filter $(1),$(PKG_NO_INSTALL)),,$(call LUKE_INSTALL))
-	$(call FOLLOWUP,$(1))
+	$(call FOLLOWUP,$(1)))
 endef

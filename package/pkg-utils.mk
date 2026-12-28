@@ -845,6 +845,7 @@ define PREPARE # (control-flag(s))
 	$(call STARTUP)
 	$(if $($(PKG)_DEPENDENCIES),$(call DEPENDENCIES))
 	$(if $(filter $(PKG_DESTINATION),TARGET),$(call TARGET_FILES_LIST,before))
+	$(call PKG_CACHE_BEFORE)
 	$(if $(filter $(1),$(PKG_NO_DOWNLOAD)),,$(call DOWNLOAD,$($(PKG)_SITE),$($(PKG)_SOURCE)))
 	$(if $(filter $(1),$(PKG_NO_EXTRACT)),,$(call EXTRACT,$(BUILD_DIR)))
 	$(if $(filter $(1),$(PKG_NO_PATCHES)),,$(call APPLY_PATCHES,$($(PKG)_PATCH),$($(PKG)_PATCH_CUSTOM)))
@@ -913,8 +914,8 @@ endef
 #
 # So for HOST_DIR, in <pkg>.host-list next to it: config scripts and Qt's host
 # tools are for the box; they are taken out when another box is built
-# (host-boxmodel.sh). Not the stamps of host packages, the box of HOST_DIR
-# and Python's bytecode.
+# (host-boxmodel.sh), and go into the cache (package/pkg-cache.mk). Not the
+# stamps of host packages, the box of HOST_DIR and Python's bytecode.
 HOST_FILES_LIST_EXCLUDE = ^/\.deps(/|$$)|^/\.(boxmodel|target-dir)|/__pycache__/|\.pyc$$
 
 define TARGET_FILES_LIST # (before|after)
@@ -933,6 +934,8 @@ define FOLLOWUP # (control-flag(s))
 	$(if $(filter $(PKG_DESTINATION),HOST),$(call HOST_FOLLOWUP),$(call TARGET_FOLLOWUP))
 	$(foreach hook,$($(PKG)_POST_FOLLOWUP_HOOKS),$(call $(hook))$(sep))
 	$(if $(filter $(PKG_DESTINATION),TARGET),$(call TARGET_FILES_LIST,after))
+	$(call PKG_CACHE_STORE)
+	$(call PKG_CACHE_NOTE_NESTED)
 	$(Q)$(if $(filter $(1),$(PKG_NO_TOUCH)),,$(call TOUCH))
 	$(Q)$(call ENDUP)
 endef

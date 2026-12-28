@@ -46,11 +46,12 @@ endef
 
 define generic-package
 	$(eval PKG_MODE = $(pkg-mode))
+	$(if $(pkg-cache-hit),$(call PKG_CACHE_RESTORE,$(1)),
 	$(call PREPARE,$(1))
 	$(if $($(PKG)_CONFIGURE_CMDS),$(call TARGET_MAKE_CONFIGURE))
 	$(if $(filter $(1),$(PKG_NO_BUILD)),,$(call TARGET_MAKE_BUILD))
 	$(if $(filter $(1),$(PKG_NO_INSTALL)),,$(call TARGET_MAKE_INSTALL))
-	$(call FOLLOWUP,$(1))
+	$(call FOLLOWUP,$(1)))
 endef
 
 # -----------------------------------------------------------------------------

@@ -68,9 +68,10 @@ endef
 
 define qmake-package
 	$(eval PKG_MODE = $(pkg-mode))
+	$(if $(pkg-cache-hit),$(call PKG_CACHE_RESTORE,$(1)),
 	$(call PREPARE,$(1))
 	$(if $(filter $(1),$(PKG_NO_CONFIGURE)),,$(call QMAKE_CONFIGURE))
 	$(if $(filter $(1),$(PKG_NO_BUILD)),,$(call QMAKE_BUILD))
 	$(if $(filter $(1),$(PKG_NO_INSTALL)),,$(call QMAKE_INSTALL))
-	$(call FOLLOWUP,$(1))
+	$(call FOLLOWUP,$(1)))
 endef

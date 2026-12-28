@@ -100,12 +100,20 @@ Jede Box hat ihre eigenen Verzeichnisse: `root/<BOXMODEL>`,
 `.files-list/<BOXMODEL>`. `make clean` räumt nur die der eingestellten Box
 auf; zum Wechsel auf eine andere Box ist kein `make clean` nötig.
 
+Jedes Paket wird nach dem Bauen als .ipk gepackt (`staging/pkg-image`, die
+Add-ons in `staging/pkg-addons`) und in `.pkg-cache` abgelegt; unverändert
+wird es nach `make clean` von dort ausgepackt statt neu gebaut. Den Cache
+aller Boxen löscht
+```bash
+make pkg-cache-clean
+```
+
 Die Verzeichnisse aller Boxen löscht
 ```bash
 make boxes-clean
 ```
-`make distclean` löscht dazu `staging` (wie
-`make staging-clean boxes-clean clean`).
+`make distclean` löscht dazu `staging` und `.pkg-cache` (wie
+`make staging-clean pkg-cache-clean boxes-clean clean`).
 
 Ein Baum aus der Zeit davor wird einmal umgestellt:
 ```bash

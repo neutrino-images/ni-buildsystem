@@ -36,6 +36,10 @@ host-bin-config-clean:
 images-clean:
 	-rm -rf $(IMAGE_DIR)
 
+# the cache of the packages of all boxes (package/pkg-cache.mk)
+pkg-cache-clean:
+	-rm -rf $(CACHE_DIR)
+
 staging-clean:
 	-rm -rf $(STAGING_DIR)
 
@@ -58,14 +62,14 @@ ccache-clean:
 
 rebuild-clean: target-clean deps-clean build-clean checkout-branches
 
-all-clean: rebuild-clean staging-clean host-clean
+all-clean: rebuild-clean staging-clean pkg-cache-clean host-clean
 	@$(call WARNING,"Any other key then CTRL-C will now remove CROSS_BASE")
 	@read
 	$(MAKE) cross-base-clean
 
 clean: rebuild-clean bootstrap
 
-distclean: staging-clean boxes-clean clean
+distclean: staging-clean pkg-cache-clean boxes-clean clean
 
 clean-all: update-all distclean
 
@@ -83,6 +87,8 @@ PHONY += deps-clean
 PHONY += files-list-base-clean
 PHONY += host-clean
 PHONY += host-bin-config-clean
+PHONY += images-clean
+PHONY += pkg-cache-clean
 PHONY += staging-clean
 PHONY += target-base-clean
 PHONY += target-clean

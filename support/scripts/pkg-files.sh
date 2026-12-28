@@ -1,7 +1,8 @@
 #!/bin/bash
 #
-# pkg-files.sh before DIR LISTDIR PKG KIND [EXCLUDE]
-# pkg-files.sh after  DIR LISTDIR PKG KIND [EXCLUDE]
+# pkg-files.sh before   DIR LISTDIR PKG KIND [EXCLUDE]
+# pkg-files.sh after    DIR LISTDIR PKG KIND [EXCLUDE]
+# pkg-files.sh restored DIR LISTDIR PKG KIND
 #
 # Records which files a package installs into DIR (the TARGET_DIR for KIND
 # target, the HOST_DIR for KIND host), as Buildroot's step_pkg_size does:
@@ -20,6 +21,11 @@
 # package it came from.
 # Packages built while PKG is (a hook that runs $(MAKE) <pkg>) keep their
 # files.
+#
+# 'restored' takes what pkg-cache.sh put into DIR when it unpacked PKG
+# from the cache, LISTDIR/PKG.KIND-restored, instead of two snapshots, and
+# goes on as 'after' does, without the warnings (the build of PKG gave
+# them).
 #
 # PKG_FILES_QUIET in the environment, an extended regular expression: no
 # warning for files that match it (what is not packed, IPK_FILES_EXCLUDE of
@@ -60,9 +66,15 @@ case "$mode" in
 	before)
 		snapshot > "$state"
 	;;
-	after)
-		[ -f "$state" ] || { echo "pkg-files.sh: no snapshot for $pkg" >&2; exit 1; }
-		snapshot | comm -13 "$state" - | sed 's/^[^,]*,\.//' | sort -u > "$list.fresh"
+	after|restored)
+		if [ "$mode" = restored ]; then
+			[ -f "$listdir/$pkg.$kind-restored" ] || { echo "pkg-files.sh: nothing restored for $pkg" >&2; exit 1; }
+			sort -u "$listdir/$pkg.$kind-restored" > "$list.fresh"
+			rm -f "$listdir/$pkg.$kind-restored"
+		else
+			[ -f "$state" ] || { echo "pkg-files.sh: no snapshot for $pkg" >&2; exit 1; }
+			snapshot | comm -13 "$state" - | sed 's/^[^,]*,\.//' | sort -u > "$list.fresh"
+		fi
 		# a rebuild keeps the files it left as they were; but one it took
 		# from another package before (PKG.KIND-overwrites) and left now goes
 		# back to that one
@@ -86,12 +98,14 @@ case "$mode" in
 		rm -f "$list.fresh"
 		# a package built in between, e.g. with $(MAKE) <pkg> from a hook,
 		# recorded its files itself: they stay its own
-		for other in "$listdir"/*.$kind-list; do
-			[ -e "$other" ] && [ "$other" != "$list" ] && [ "$other" -nt "$state" ] || continue
-			grep -vFxf "$other" "$list.new" > "$list.tmp"
-			mv "$list.tmp" "$list.new"
-		done
-		rm -f "$state"
+		if [ "$mode" = after ]; then
+			for other in "$listdir"/*.$kind-list; do
+				[ -e "$other" ] && [ "$other" != "$list" ] && [ "$other" -nt "$state" ] || continue
+				grep -vFxf "$other" "$list.new" > "$list.tmp"
+				mv "$list.tmp" "$list.new"
+			done
+			rm -f "$state"
+		fi
 		# what PKG overwrote before, while the file is still its own
 		if [ -f "$overwrites" ]; then
 			while read -r f o; do
@@ -112,7 +126,7 @@ case "$mode" in
 				# not for what is not packed anyway (PKG_FILES_QUIET: docs,
 				# man pages, the index of the kernel modules), which many
 				# packages install or write alike
-				if [ -z "$PKG_FILES_QUIET" ] || ! printf '%s\n' "$f" | grep -qE "$PKG_FILES_QUIET"; then
+				if [ "$mode" = after ] && { [ -z "$PKG_FILES_QUIET" ] || ! printf '%s\n' "$f" | grep -qE "$PKG_FILES_QUIET"; }; then
 					echo "pkg-files.sh: WARNING: $pkg overwrites $f of $o" >&2
 				fi
 				printf '%s %s\n' "$f" "$o" >> "$overwrites.new"
@@ -126,7 +140,7 @@ case "$mode" in
 		[ -s "$overwrites" ] || rm -f "$overwrites"
 	;;
 	*)
-		echo "usage: $0 before|after DIR LISTDIR PKG target|host [EXCLUDE]" >&2
+		echo "usage: $0 before|after|restored DIR LISTDIR PKG target|host [EXCLUDE]" >&2
 		exit 1
 	;;
 esac

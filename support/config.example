@@ -136,6 +136,18 @@ MAINTAINER = $(shell whoami)
 # Rebuild a package automatically when its makefile has changed (default: y)
 #BS_REBUILD_ON_MK_CHANGE = n
 
+# Each package is packed after it is built: as .ipk, and with all it
+# installed into .pkg-cache/<abi>/<box model>/build/; built again with
+# nothing changed (after 'make clean', say), it is unpacked from there
+# instead (package/pkg-cache.mk).
+# A package is built again when its own directory, its version or source,
+# its dependencies, the flags, the paths or the default options of the
+# buildsystem change; not for other changes of the makefiles of the
+# buildsystem. Build a package also when the cache has it (on the command
+# line: make zlib-clean zlib BS_IPK_CACHE_RESTORE=n; for all after a change
+# of the steps of building: make clean image BS_IPK_CACHE_RESTORE=n)
+#BS_IPK_CACHE_RESTORE = n
+
 # -----------------------------------------------------------------------------
 
 # add own packages to image
