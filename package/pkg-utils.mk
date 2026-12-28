@@ -900,7 +900,7 @@ endef
 # -----------------------------------------------------------------------------
 
 define TOUCH
-	$(MAKE) $(if $(VERBOSE),,-s) $(HOST_DEPS_DIR) $(DEPS_DIR)
+	$(Q)$(INSTALL) -d $(HOST_DEPS_DIR) $(DEPS_DIR)
 	$(Q)touch $(if $(findstring host-,$(@)),$(HOST_DEPS_DIR),$(DEPS_DIR))/$(@)
 endef
 
