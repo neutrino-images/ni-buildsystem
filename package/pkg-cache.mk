@@ -128,11 +128,16 @@ pkg-cache-variables = $(foreach v,$(sort $(filter-out $(PKG_CACHE_VARIABLES_IGNO
 	$(if $(or $(filter $(origin $(v)),command line),\
 		$(and $(filter $(firstword $(origin $(v))),environment),$(filter $(v),$(PKG_CACHE_ENVIRONMENT_VARIABLES)))),$(v)))
 
+# TARGET_DIR as the link to it, root/<box> (make/environment-target.mk),
+# which was TARGET_DIR before it moved into the build directory of the
+# box: the fingerprints stay as they were
+PKG_CACHE_TARGET_DIR = $(or $(TARGET_LINK),$(TARGET_DIR))
+
 define pkg-cache-global-inputs
 abi $(IPK_ABI)
 box $(BOXMODEL)
 infra $(call pkg-cache-hash-files,$(PKG_CACHE_INFRA))
-$(subst $(sep)$(space),$(sep),$(foreach v,$(PKG_CACHE_BUILD_VARIABLES),$(v)=$(strip $(filter-out PATH=%,$($(v))))$(sep)))
+$(subst $(sep)$(space),$(sep),$(foreach v,$(PKG_CACHE_BUILD_VARIABLES),$(v)=$(subst $(TARGET_DIR),$(PKG_CACHE_TARGET_DIR),$(strip $(filter-out PATH=%,$($(v)))))$(sep)))
 config $(call pkg-cache-hash-files,$(wildcard config.local))
 $(subst $(sep)$(space),$(sep),$(foreach v,$(strip $(pkg-cache-variables)),$(v)=$(value $(v))$(sep)))
 endef
