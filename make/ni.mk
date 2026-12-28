@@ -3,108 +3,112 @@
 #
 # -----------------------------------------------------------------------------
 
-image \
-ni-image:
-	@echo "starting 'make $(@)' build with "$(PARALLEL_JOBS)" threads!"
-	$(MAKE) kernel
-	$(MAKE) blobs
-	$(MAKE) neutrino
-	$(MAKE) neutrino-plugins
-	$(MAKE) doscam-webif-skin
-	$(MAKE) logo-addon
-	$(MAKE) fbshot
-	$(MAKE) chrony
-	$(MAKE) tzdata
-	$(MAKE) smartmontools
-	$(MAKE) sg3_utils
-	$(MAKE) nano
-	$(MAKE) hd-idle
-	$(MAKE) hdparm
-	$(MAKE) nfs-utils
-	$(MAKE) e2fsprogs
-	$(MAKE) ntfs-3g
-	$(MAKE) exfat-utils
-	$(MAKE) dosfstools
-	$(MAKE) mtd-utils
-	#make djmount
-	$(MAKE) ushare
-	$(MAKE) xupnpd
-	$(MAKE) inadyn
-	$(MAKE) samba
-	$(MAKE) vsftpd
-	$(MAKE) dropbear
-	$(MAKE) busybox
-	$(MAKE) sysvinit
-	$(MAKE) coreutils
-	$(MAKE) procps-ng
-	$(MAKE) wpa_supplicant
-	$(MAKE) wget
-	$(MAKE) streamripper
-	$(MAKE) lua-cjson
+# The packages of the image, in the order they are built. Each with what it
+# needs: its dependencies are built before, and installed too. Change the
+# list here; BS_PACKAGES_OWN in config.local adds packages of your own.
+IMAGE_PACKAGES =
+IMAGE_PACKAGES += kernel
+IMAGE_PACKAGES += blobs
+IMAGE_PACKAGES += neutrino
+IMAGE_PACKAGES += neutrino-plugins
+IMAGE_PACKAGES += doscam-webif-skin
+IMAGE_PACKAGES += logo-addon
+IMAGE_PACKAGES += fbshot
+IMAGE_PACKAGES += chrony
+IMAGE_PACKAGES += tzdata
+IMAGE_PACKAGES += smartmontools
+IMAGE_PACKAGES += sg3_utils
+IMAGE_PACKAGES += nano
+IMAGE_PACKAGES += hd-idle
+IMAGE_PACKAGES += hdparm
+IMAGE_PACKAGES += nfs-utils
+IMAGE_PACKAGES += e2fsprogs
+IMAGE_PACKAGES += ntfs-3g
+IMAGE_PACKAGES += exfat-utils
+IMAGE_PACKAGES += dosfstools
+IMAGE_PACKAGES += mtd-utils
+#IMAGE_PACKAGES += djmount
+IMAGE_PACKAGES += ushare
+IMAGE_PACKAGES += xupnpd
+IMAGE_PACKAGES += inadyn
+IMAGE_PACKAGES += samba
+IMAGE_PACKAGES += vsftpd
+IMAGE_PACKAGES += dropbear
+IMAGE_PACKAGES += busybox
+IMAGE_PACKAGES += sysvinit
+IMAGE_PACKAGES += coreutils
+IMAGE_PACKAGES += procps-ng
+IMAGE_PACKAGES += wpa_supplicant
+IMAGE_PACKAGES += wget
+IMAGE_PACKAGES += streamripper
+IMAGE_PACKAGES += lua-cjson
 ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd2 hd5x hd6x vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse edision4k vuduo))
-	$(MAKE) channellogos
-	$(MAKE) fart
-	$(MAKE) sl
-	$(MAKE) jq
-	$(MAKE) less
-	$(MAKE) parted
-	$(MAKE) openvpn
-	$(MAKE) openssh
-	$(MAKE) ethtool
-	$(MAKE) f2fs-tools
+IMAGE_PACKAGES += channellogos
+IMAGE_PACKAGES += fart
+IMAGE_PACKAGES += sl
+IMAGE_PACKAGES += jq
+IMAGE_PACKAGES += less
+IMAGE_PACKAGES += parted
+IMAGE_PACKAGES += openvpn
+IMAGE_PACKAGES += openssh
+IMAGE_PACKAGES += ethtool
+IMAGE_PACKAGES += f2fs-tools
   ifneq ($(BOXMODEL),kronos_v2)
-	$(MAKE) links
-	$(MAKE) bash
-	$(MAKE) iperf
-	$(MAKE) minicom
-	$(MAKE) minidlna
-	$(MAKE) mc
-	$(MAKE) dvbsnoop
-	$(MAKE) dvb-apps
+IMAGE_PACKAGES += links
+IMAGE_PACKAGES += bash
+IMAGE_PACKAGES += iperf
+IMAGE_PACKAGES += minicom
+IMAGE_PACKAGES += minidlna
+IMAGE_PACKAGES += mc
+IMAGE_PACKAGES += dvbsnoop
+IMAGE_PACKAGES += dvb-apps
   endif
   ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd5x hd6x vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse edision4k vuduo))
-	$(MAKE) irqbalance
-	$(MAKE) udpxy
-	$(MAKE) evtest
-	$(MAKE) gptfdisk
-	$(MAKE) rsync
-	$(MAKE) ofgwrite
-	$(MAKE) aio-grab
-	$(MAKE) minisatip
-	$(MAKE) xfsprogs
-	$(MAKE) libxslt
-	$(MAKE) xz
-	$(MAKE) sysstat
-	$(MAKE) davfs2
-	$(MAKE) python3
-	$(MAKE) python-pip
-	$(MAKE) python-streamlink
-	$(MAKE) python-yt-dlp
+IMAGE_PACKAGES += irqbalance
+IMAGE_PACKAGES += udpxy
+IMAGE_PACKAGES += evtest
+IMAGE_PACKAGES += gptfdisk
+IMAGE_PACKAGES += rsync
+IMAGE_PACKAGES += ofgwrite
+IMAGE_PACKAGES += aio-grab
+IMAGE_PACKAGES += minisatip
+IMAGE_PACKAGES += xfsprogs
+IMAGE_PACKAGES += libxslt
+IMAGE_PACKAGES += xz
+IMAGE_PACKAGES += sysstat
+IMAGE_PACKAGES += davfs2
+IMAGE_PACKAGES += python3
+IMAGE_PACKAGES += python-pip
+IMAGE_PACKAGES += python-streamlink
+IMAGE_PACKAGES += python-yt-dlp
   endif
   ifeq ($(DEBUG),yes)
-	$(MAKE) strace
-	$(MAKE) valgrind
-	$(MAKE) gdb
+IMAGE_PACKAGES += strace
+IMAGE_PACKAGES += valgrind
+IMAGE_PACKAGES += gdb
   endif
 endif
 # fetches the Widevine CDM at boot
 ifeq ($(BOXTYPE),armbox)
-	$(MAKE) widevine-cdm
+IMAGE_PACKAGES += widevine-cdm
 endif
 # see BS_PACKAGE_DMXCSA in package/pkg-configuration.mk
 ifeq ($(NI_DMXCSA),y)
-	$(MAKE) dmxcsa
+IMAGE_PACKAGES += dmxcsa
 endif
 # see NI_OPKG in package/pkg-configuration.mk
 ifeq ($(NI_OPKG),y)
-	$(MAKE) opkg
+IMAGE_PACKAGES += opkg
 endif
-	$(MAKE) autofs
-	$(MAKE) sysconfdir
-	$(MAKE) init-scripts
-ifneq ($(BS_PACKAGES_OWN),)
-	$(MAKE) $(BS_PACKAGES_OWN)
-endif
+IMAGE_PACKAGES += autofs
+IMAGE_PACKAGES += sysconfdir
+IMAGE_PACKAGES += init-scripts
+IMAGE_PACKAGES += $(BS_PACKAGES_OWN)
+
+image \
+ni-image:
+	@echo "starting 'make $(@)' build with "$(PARALLEL_JOBS)" threads!"
+	$(foreach p,$(IMAGE_PACKAGES),$(MAKE) $(p)$(sep))
 ifeq ($(PERSONALIZE),yes)
 	$(MAKE) personalize
 endif
