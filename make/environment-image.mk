@@ -85,6 +85,14 @@ endif
 IMAGE_SITE = $(NI_SERVER)/$(NI_SUBDIR)
 IMAGE_MD5FILE = $(IMAGE_SNAPSHOT)-$(IMAGE_SUFFIX)$(NEUTRINO_FLAVOUR_TAG).txt
 
+# where 'make nightlies' (make/ni.mk) puts the images and the opkg feeds on
+# the server: the images below NI_SUBDIR, a copy of them in BACKUP_DIR, the
+# feeds pkg-addons and pkg-image (as in STAGING_DIR) below PKG_FEED_DIR,
+# which is BS_PACKAGE_OPKG_FEED_URL
+DIST_DIR     ?= $${HOME}/$(NI_SUBDIR)
+BACKUP_DIR   ?= $(DIST_DIR)/backup/$(shell date +%Y%m%d)
+PKG_FEED_DIR ?= $${HOME}/pkg-feed
+
 ifeq ($(BOXMODEL),$(filter $(BOXMODEL),hd51 bre2ze4k h7 hd60 hd61 multibox multiboxse))
   IMAGE_LAYOUT = subdirboot
 else

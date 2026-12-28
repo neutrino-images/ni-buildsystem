@@ -153,6 +153,75 @@ personalized-image:
 
 # -----------------------------------------------------------------------------
 
+# build the nightlies on our server
+# as 'make images', but each image and its feeds go to the server
+# (DIST_DIR, PKG_FEED_DIR) as soon as the box is done; a box that fails
+# keeps what it has there, and the next one is built
+nightlies:
+	$(MAKE) nightly-distribute IMAGE_TYPE=2
+
+nightly-distribute:
+	@test "$(IMAGE_TYPE)" = 2 || { echo "use 'make nightlies'"; false; }
+	$(MAKE) update-all
+	$(MAKE) images-clean
+	for boxmodel in $(IMAGES_BOXMODELS); do \
+		$(MAKE) BOXMODEL=$${boxmodel} clean image && \
+		$(MAKE) BOXMODEL=$${boxmodel} DISTRIBUTE_BOX=y distribute-images distribute-pkg-feed || true; \
+	done
+	$(MAKE) boxes-clean
+
+# what goes to the server: of all boxes, or with DISTRIBUTE_BOX=y of
+# BOXMODEL only, its list and its feeds (the box, its group, all armboxes)
+ifeq ($(DISTRIBUTE_BOX),y)
+DISTRIBUTE_LISTS = $(IMAGE_DIR)/$(IMAGE_MD5FILE)
+DISTRIBUTE_FEEDS = $(foreach d,$(ADDONS_DIR) $(PACKAGES_DIR),\
+	$(foreach a,$(BOXMODEL) $(NI_OPKG_GROUP) $(NI_OPKG_COMMON),$(d)/$(IPK_ABI)/$(a)))
+else
+DISTRIBUTE_LISTS = $(IMAGE_DIR)/*.txt
+DISTRIBUTE_FEEDS = $(ADDONS_DIR) $(PACKAGES_DIR)
+endif
+
+# For each box the image of the last line of its list
+# (<snapshot>-<box>.txt: <url>/<image> <version> <md5> <description>), with
+# what goes with it (<image name>_multi_usb.zip, ..._8gb_multi_usb.zip, ...)
+# and the list, also into BACKUP_DIR; the images of the box there before
+# go. A box whose image is not there (its build failed) keeps the one it has.
+distribute-images:
+	mkdir -p $(BACKUP_DIR) $(DIST_DIR)
+	for list in $(DISTRIBUTE_LISTS); do \
+		[ -f "$$list" ] || continue; \
+		image=$$(grep . $$list | tail -n 1 | cut -d' ' -f1); \
+		image=$${image##*/}; \
+		name=$${image%.*}; \
+		if [ -z "$$image" ] || [ ! -f $(IMAGE_DIR)/$$image ]; then \
+			echo "$${list##*/}: $$image is not there; the image of the box stays"; \
+			continue; \
+		fi; \
+		box=$$(basename $$list .txt); \
+		box=$${box#*-}; \
+		rm -f $(DIST_DIR)/*-$$box.* $(DIST_DIR)/*-$${box}_*; \
+		for f in $(IMAGE_DIR)/$$name.* $(IMAGE_DIR)/$${name}_* $$list; do \
+			[ -f "$$f" ] || continue; \
+			cp -p $$f $(DIST_DIR)/ && cp -p $$f $(BACKUP_DIR)/ || exit 1; \
+			echo "$${f##*/} -> $(DIST_DIR)"; \
+		done; \
+	done
+
+# the feeds as they are in STAGING_DIR, to the same place below
+# PKG_FEED_DIR: only the newest .ipk of each package and the index
+# (ipk-feed); what is gone there goes on the server
+distribute-pkg-feed: host-rsync
+	for d in $(DISTRIBUTE_FEEDS); do \
+		test -d $$d || continue; \
+		to=$(PKG_FEED_DIR)/$${d#$(STAGING_DIR)/}; \
+		mkdir -p $$to && $(HOST_RSYNC_BINARY) -a --delete $$d/ $$to/ || exit 1; \
+		echo "$${d#$(STAGING_DIR)/} -> $(PKG_FEED_DIR)"; \
+	done
+
+# -----------------------------------------------------------------------------
+
 PHONY += image ni-image
 PHONY += images ni-images
 PHONY += personalized-image
+PHONY += nightlies nightly-distribute
+PHONY += distribute-images distribute-pkg-feed
