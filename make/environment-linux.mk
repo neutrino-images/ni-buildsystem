@@ -193,8 +193,10 @@ KERNEL_ZIMAGE_DTB = $(KERNEL_OBJ_DIR)/arch/$(TARGET_ARCH)/boot/zImage_dtb
 KERNEL_VMLINUX    = $(KERNEL_OBJ_DIR)/vmlinux
 
 # where the kernel package installs its images (package/kernel/kernel.mk),
-# for the flash images; not packed into the .ipk
-KERNEL_BOOT_DIR       = $(TARGET_DIR)/boot
+# for the flash images: in TARGET_DIR, so they are in the cache; not packed
+# into the .ipk (IPK_FILES_EXCLUDE), and not /boot, which stays empty there
+# for the image (base-files), a mount point of the boot partition (mdev)
+KERNEL_BOOT_DIR       = $(TARGET_DIR)/.kernel
 KERNEL_BOOT_UIMAGE    = $(KERNEL_BOOT_DIR)/$(notdir $(KERNEL_UIMAGE))
 KERNEL_BOOT_ZIMAGE    = $(KERNEL_BOOT_DIR)/zImage
 KERNEL_BOOT_ZIMAGE_DTB = $(KERNEL_BOOT_DIR)/zImage_dtb

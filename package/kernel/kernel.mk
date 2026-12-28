@@ -288,7 +288,7 @@ endif
 # The kernel is a package (generic-package): its images go to
 # $(KERNEL_BOOT_DIR) in TARGET_DIR, for the flash images (make/flash-images.mk)
 # and the update of a coolstream box ($(TARGET_localstatedir)/update);
-# /boot is not packed (IPK_FILES_EXCLUDE), the modules are: the .ipk of the
+# these are not packed (IPK_FILES_EXCLUDE), the modules are: the .ipk of the
 # kernel. Like any package it comes from the cache (package/pkg-cache.mk)
 # when nothing changed; its build directory is kept for the kernel modules
 # of other sources (kernel-module), which a kernel from the cache does not
@@ -389,7 +389,9 @@ KERNEL_BOOT_FILES = \
 	$(filter $(BUILD_DIR)/%,$(KERNEL_DTB)) \
 	$(if $(filter $(KERNEL_IMAGE),vmlinux),$(KERNEL_VMLINUX))
 
+# not in /boot any more, where they were before
 define KERNEL_INSTALL_IMAGES
+	rm -f $(addprefix $(TARGET_DIR)/boot/,$(notdir $(KERNEL_BOOT_FILES)))
 	$(INSTALL) -d $(KERNEL_BOOT_DIR)
 	for f in $(KERNEL_BOOT_FILES); do \
 		if [ -f $$f ]; then $(INSTALL_DATA) $$f $(KERNEL_BOOT_DIR)/; fi; \
