@@ -259,8 +259,9 @@ else ifeq ($(KERNEL_VERSION),$(filter $(KERNEL_VERSION),4.4.176 4.1.45-1.17 4.1.
 LINUX_KERNEL_MAKE_VARS += \
 	EXTRA_CFLAGS=-Wno-attribute-alias
 else ifeq ($(KERNEL_VERSION),$(filter $(KERNEL_VERSION),3.14.28-1.8 3.14.28-1.12 3.9.6))
-LINUX_KERNEL_MAKE_VARS += \
-	KCFLAGS="-std=gnu17 -fgnu89-inline \
+# the kernel modules of other sources include its headers, so they are
+# built with these too (KERNEL_MODULE_MAKE_VARS)
+LINUX_KERNEL_KCFLAGS = -std=gnu17 -fgnu89-inline \
 		-Wno-error=incompatible-pointer-types \
 		-Wno-error=address-of-packed-member \
 		-Wno-error=unused-result \
@@ -270,7 +271,9 @@ LINUX_KERNEL_MAKE_VARS += \
 		-Wno-error=int-conversion \
 		-Wno-error=array-parameter \
 		-Wno-error=unused-function \
-		-Wno-error=stringop-overread"
+		-Wno-error=stringop-overread
+LINUX_KERNEL_MAKE_VARS += \
+	KCFLAGS="$(LINUX_KERNEL_KCFLAGS)"
 endif
 
 # silentoldconfig is gone since 4.19

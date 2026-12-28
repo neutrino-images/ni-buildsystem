@@ -9,10 +9,8 @@
 IMAGE_PACKAGES =
 IMAGE_PACKAGES += kernel
 # kernel modules of other sources
-ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd2 hd5x hd6x))
+ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd2 hd5x hd6x vuduo))
 IMAGE_PACKAGES += rtl8192eu
-endif
-ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd5x hd6x))
 IMAGE_PACKAGES += rtl8812au
 IMAGE_PACKAGES += rtl8822bu
 endif
