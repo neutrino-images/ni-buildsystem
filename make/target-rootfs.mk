@@ -364,7 +364,10 @@ ifneq ($(DEBUG),yes)
 			-type f -print0 | $(ELF_FILTER) | xargs -n 128 -0 -r $(TARGET_STRIP) || true; \
 	done
   ifeq ($(BOXSERIES),hd2)
-	find $(STRIP_DIR)/lib/modules/$(KERNEL_VERSION)/kernel -type f -name '*.ko' | xargs -n 1 $(TARGET_OBJCOPY) --strip-unneeded
+	if [ -d $(STRIP_DIR)/lib/modules/$(KERNEL_VERSION)/kernel ]; then \
+		find $(STRIP_DIR)/lib/modules/$(KERNEL_VERSION)/kernel -type f -name '*.ko' -print0 | \
+			xargs -0 -r -n 1 $(TARGET_OBJCOPY) --strip-unneeded; \
+	fi
   endif
 	@$(call MESSAGE,"After strip: $$(du -sh $(STRIP_DIR))")
 endif
