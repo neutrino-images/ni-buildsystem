@@ -101,12 +101,13 @@ NI_OPKG_GROUP = $(strip \
 # a feed of their own, which every armbox image looks in
 NI_OPKG_COMMON = $(if $(filter $(BOXTYPE),armbox),armbox)
 
-# opkg: the feed of the .ipk add-ons; the image looks in
-# <url>/<abi>/<box model>, and in <url>/<abi>/<group> where the box is in
-# one, <abi> from the toolchain, e.g. gcc16.2.0-glibc2.44
-# ('make ipk-feed' in package/pkg-ipk.mk,
+# opkg: the feeds of the .ipk, laid out as in STAGING_DIR: pkg-addons for
+# the add-ons, pkg-image for the packages of the image; the image looks in
+# <url>/pkg-addons/<abi>/<box model>, and in <url>/pkg-addons/<abi>/<group>
+# where the box is in one, <abi> from the toolchain, e.g.
+# gcc16.2.0-glibc2.44 ('make ipk-feed' in package/pkg-ipk.mk,
 # rootfs-opkg-feed in make/target-rootfs.mk); empty for no feed
-BS_PACKAGE_OPKG_FEED_URL ?= http://neutrino-images.de/neutrino-images/addons
+BS_PACKAGE_OPKG_FEED_URL ?= http://neutrino-images.de/neutrino-images/pkg-feed
 
 # boxes with no room in the root filesystem for the web interface extras
 NI_SHORT_OF_FLASH = nevis
