@@ -65,9 +65,16 @@ data_needs()
 	} | sort -u
 }
 
+# also of the directories below lib and usr/lib (/usr/lib/hisilicon of the
+# hd6x, whose libraries need each other)
 data_provides()
 {
-	"$deps" provides "$readelf" "$data/lib" "$data/usr/lib"
+	local d dirs=()
+	for d in "$data/lib" "$data/usr/lib"; do
+		[ -d "$d" ] || continue
+		while IFS= read -r -d '' d; do dirs+=("$d"); done < <(find "$d" -type d -print0)
+	done
+	[ ${#dirs[@]} -eq 0 ] || "$deps" provides "$readelf" "${dirs[@]}"
 }
 
 # the package whose file list has one of the paths
@@ -94,10 +101,26 @@ interpreter_package()
 	done
 }
 
-# the package whose file list has the library
+# the package whose file list has the library: in /lib or /usr/lib, else
+# in a directory below them (/usr/lib/hisilicon)
 owner()
 {
-	owner_of_path "/lib/$1" "/usr/lib/$1"
+	local l p
+	p=$(owner_of_path "/lib/$1" "/usr/lib/$1")
+	if [ -n "$p" ]; then
+		echo "$p"
+		return
+	fi
+	for l in "$listdir"/*.target-list; do
+		[ -e "$l" ] && [ "$l" != "$listdir/$self.target-list" ] || continue
+		if awk -v so="$1" '{ n = split($0, p, "/") }
+			p[n] == so && ($0 ~ "^/lib/" || $0 ~ "^/usr/lib/") { found = 1; exit }
+			END { exit !found }' "$l"; then
+			l=${l##*/}
+			echo "${l%.target-list}"
+			return
+		fi
+	done
 }
 
 # the interpreters the scripts and Python modules in DATA need, as paths on

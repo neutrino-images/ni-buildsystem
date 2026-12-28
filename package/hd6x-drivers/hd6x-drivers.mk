@@ -39,6 +39,9 @@ HD6X_DRIVERS_SITE = $($(call UPPERCASE,$(BOXMODEL))_DRIVERS_SITE)
 
 #HD6X_DRIVERS_DEPENDENCIES = kernel # because of $(LINUX_RUN_DEPMOD)
 
+# turnoff_power needs libhi_common.so of hd6x-libs (/usr/lib/hisilicon)
+HD6X_DRIVERS_DEPENDENCIES = hd6x-libs
+
 # fix non-existing subdir in zip
 HD6X_DRIVERS_EXTRACT_DIR = $($(PKG)_DIR)
 
