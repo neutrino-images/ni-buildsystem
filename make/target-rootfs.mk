@@ -197,7 +197,7 @@ rootfs-ipk: target-finish host-opkg host-kmod host-fakeroot
 	built=$$(cd $(FILES_LIST_DIR) && ls *.target-list | sed 's/\.target-list$$//' | sort -u); \
 	avail=$$(for a in $(ROOTFS_IPK_ARCHS); do \
 		sed -n 's/^Package: //p' $(PACKAGES_DIR)/$(IPK_ABI)/$$a/Packages; done | sort -u); \
-	pkgs=$$(comm -12 <(echo "$$built") <(echo "$$avail")); \
+	pkgs=$$(printf '%s\n' $$built $$avail | sort | uniq -d); \
 	$(call MESSAGE,"Installing $$(echo $$pkgs | wc -w) packages into the root filesystem"); \
 	$(ROOTFS_IPK_OPKG) install $$pkgs
 	rm -rf $(ROOTFS_DIR)$(ROOTFS_IPK_STATE_DIR)/lists $(ROOTFS_DIR)$(localstatedir)/cache/opkg \
