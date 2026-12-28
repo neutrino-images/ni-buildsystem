@@ -14,6 +14,10 @@ LIBCOOLSTREAM_DEPENDENCIES = ffmpeg openthreads libbluray
 
 LIBCOOLSTREAM_SUBDIR = $(BOXSERIES)
 
+# built from source, it replaces the libcoolstream of ni-drivers-bin
+# (coolstream-libs), whose .ipk is packed again without it
+LIBCOOLSTREAM_IPK_OVERWRITES = coolstream-libs
+
 # because of libnxp don't use $(PKG_BUILD_DIR) in CNXT_BASE_ROOT
 LIBCOOLSTREAM_MAKE_ENV = \
 	CROSS_COMPILE=$(TARGET_CROSS) \
@@ -47,6 +51,9 @@ LIBNXP_SITE = $(LIBCOOLSTREAM_SITE)
 LIBNXP_SITE_METHOD = $(LIBCOOLSTREAM_SITE_METHOD)
 
 LIBNXP_SUBDIR = hd1-libnxp
+
+# so libnxp of ni-drivers-bin (coolstream-libs)
+LIBNXP_IPK_OVERWRITES = coolstream-libs
 
 LIBNXP_MAKE_ENV = \
 	$(LIBCOOLSTREAM_MAKE_ENV)
