@@ -18,6 +18,11 @@ COOLSTREAM_LIBS_SOURCE = $(NI_DRIVERS_BIN)
 COOLSTREAM_LIBS_SITE = https://github.com/neutrino-images
 COOLSTREAM_LIBS_SITE_METHOD = ni-git
 
+# libcoolstream is built against ffmpeg2 (libcoolstream/<its branch> of
+# ni-drivers-bin), and needs its libraries; so ffmpeg2 is built first, and
+# the .ipk depends on it
+COOLSTREAM_LIBS_DEPENDENCIES = ffmpeg2
+
 define COOLSTREAM_LIBS_INSTALL_MODULES
 	$(INSTALL) -d $(TARGET_libdir)
 	$(INSTALL_COPY) $(PKG_BUILD_DIR)/$(DRIVERS_BIN_DIR)/lib/. $(TARGET_libdir)
