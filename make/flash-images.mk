@@ -52,14 +52,38 @@ devtable-remove:
 
 # -----------------------------------------------------------------------------
 
+# The root filesystem as rootfs.tar.bz2, for the images of the armboxes:
+# flash-image makes it once (ROOTFS_BZ2) for all its images, which copy
+# it; an image made alone makes its own. With lbzip2 (host-lbzip2), on all
+# cores (a plain bzip2 file of one stream, as bzip2 writes it).
+ROOTFS_BZ2 = $(BUILD_DIR)/rootfs.tar.bz2
+ROOTFS_BZIP2 = $(HOST_LBZIP2_BINARY)
+
+define ROOTFS_BZ2_MAKE # (file)
+	tar -cf - $(TAR_ROOT_OWNER) -C $(ROOTFS_DIR) . 2>/dev/null | $(ROOTFS_BZIP2) -c > $(1).tmp
+	mv $(1).tmp $(1)
+endef
+
+define ROOTFS_BZ2_COPY # (file)
+	if [ -f $(ROOTFS_BZ2) ]; then \
+		cp $(ROOTFS_BZ2) $(1); \
+	else \
+		tar -cf - $(TAR_ROOT_OWNER) -C $(ROOTFS_DIR) . 2>/dev/null | $(ROOTFS_BZIP2) -c > $(1); \
+	fi
+endef
+
 define create_md5file # image-file
 	echo $(IMAGE_SITE)/$(1) $(IMAGE_VERSION_STRING) $$(md5sum $(IMAGE_DIR)/$(1) | cut -c1-32) $(IMAGE_DESC) $(IMAGE_VERSION) >> $(IMAGE_DIR)/$(IMAGE_MD5FILE)
 endef
 
 # -----------------------------------------------------------------------------
 
-flash-image:
+flash-image: | $(if $(filter $(BOXTYPE),armbox),host-lbzip2)
 	$(MAKE) kernel-image
+	rm -f $(ROOTFS_BZ2)
+ifeq ($(BOXTYPE),armbox)
+	$(call ROOTFS_BZ2_MAKE,$(ROOTFS_BZ2))
+endif
 ifeq ($(BOXMODEL),$(filter $(BOXMODEL),nevis kronos kronos_v2))
 	$(MAKE) flash-image-coolstream ERASE_SIZE=0x20000
 endif
@@ -89,6 +113,7 @@ endif
 ifeq ($(BOXMODEL),$(filter $(BOXMODEL),vuduo))
 	$(MAKE) flash-image-vuduo
 endif
+	rm -f $(ROOTFS_BZ2)
 
 # -----------------------------------------------------------------------------
 
@@ -131,13 +156,11 @@ endif
 # -----------------------------------------------------------------------------
 
 flash-image-hd5x: IMAGE_DATE=$(shell cat $(ROOTFS_DIR)/.version | grep "^version=" | cut -d= -f2 | cut -c 8-)
-flash-image-hd5x: | $(IMAGE_DIR)
+flash-image-hd5x: | $(IMAGE_DIR) host-lbzip2
 	rm -rf $(IMAGE_BUILD_DIR)
 	$(INSTALL) -d $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)
 	cp $(KERNEL_BOOT_ZIMAGE_DTB) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/kernel.bin
-	$(CD) $(ROOTFS_DIR); \
-		tar -cvf $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar $(TAR_ROOT_OWNER) -C $(ROOTFS_DIR) . >/dev/null 2>&1; \
-		bzip2 $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar
+	$(call ROOTFS_BZ2_COPY,$(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar.bz2)
 	# Create minimal image
 	$(CD) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR); \
 		tar -czf $(IMAGE_DIR)/$(IMAGE_NAME).tgz kernel.bin rootfs.tar.bz2
@@ -224,7 +247,7 @@ else
   STORAGE_PARTITION_OFFSET = $(shell expr $(SWAP_PARTITION_OFFSET) \+ $(SWAP_PARTITION_SIZE))
 endif
 
-flash-image-hd5x-multi: | $(IMAGE_DIR) host-fakeroot
+flash-image-hd5x-multi: | $(IMAGE_DIR) host-fakeroot host-lbzip2
 	rm -rf $(IMAGE_BUILD_DIR)
 	$(INSTALL) -d $(IMAGE_BUILD_DIR)
 	# Create a sparse image block
@@ -303,30 +326,26 @@ endif
 	dd if=$(IMAGE_BUILD_DIR)/$(HD5X_IMAGE_LINK) of=$(EMMC_IMAGE) bs=$(BLOCK_SIZE) seek=$(shell expr $(ROOTFS_PARTITION_OFFSET) \* $(BLOCK_SECTOR))
 	# Create final USB-image
 	$(INSTALL) -d $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)
-	cp $(EMMC_IMAGE) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)
+	mv $(EMMC_IMAGE) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)
 	cp $(SUPPORT_DIR)/splash-images/ni-splash.bmp $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/splash.bin
 ifeq ($(BOXMODEL),$(filter $(BOXMODEL),e4hdultra protek4k))
 	cp $(SUPPORT_DIR)/splash-images/lcdflashing_220x176.bmp $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/lcdflashing.bmp
 endif
 	cp $(KERNEL_BOOT_ZIMAGE_DTB) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/kernel.bin
-	$(CD) $(ROOTFS_DIR); \
-		tar -cvf $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar $(TAR_ROOT_OWNER) -C $(ROOTFS_DIR) . >/dev/null 2>&1; \
-		bzip2 $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar
+	$(call ROOTFS_BZ2_COPY,$(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar.bz2)
 	echo $(IMAGE_PREFIX) > $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/imageversion
 	$(CD) $(IMAGE_BUILD_DIR); \
-		zip -r $(IMAGE_DIR)/$(IMAGE_NAME)_multi_usb.zip $(IMAGE_SUBDIR)/*
+		zip -r -n .bz2 $(IMAGE_DIR)/$(IMAGE_NAME)_multi_usb.zip $(IMAGE_SUBDIR)/*
 	rm -rf $(IMAGE_BUILD_DIR)
 
 # -----------------------------------------------------------------------------
 
 flash-image-hd6x: IMAGE_DATE=$(shell cat $(ROOTFS_DIR)/.version | grep "^version=" | cut -d= -f2 | cut -c 8-)
-flash-image-hd6x: | $(IMAGE_DIR)
+flash-image-hd6x: | $(IMAGE_DIR) host-lbzip2
 	rm -rf $(IMAGE_BUILD_DIR)
 	$(INSTALL) -d $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)
 	cp $(KERNEL_BOOT_UIMAGE) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/uImage
-	$(CD) $(ROOTFS_DIR); \
-		tar -cvf $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar $(TAR_ROOT_OWNER) -C $(ROOTFS_DIR) . >/dev/null 2>&1; \
-		bzip2 $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar
+	$(call ROOTFS_BZ2_COPY,$(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar.bz2)
 	# Create minimal image
 	$(CD) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR); \
 		tar -czf $(IMAGE_DIR)/$(IMAGE_NAME).tgz uImage rootfs.tar.bz2
@@ -338,13 +357,11 @@ flash-image-hd6x: | $(IMAGE_DIR)
 # osmini4k, osmio4k, osmio4kplus; the image for ofgwrite and the online
 # update: the kernel and the rootfs of one slot
 flash-image-edision: IMAGE_DATE=$(shell cat $(ROOTFS_DIR)/.version | grep "^version=" | cut -d= -f2 | cut -c 8-)
-flash-image-edision: | $(IMAGE_DIR)
+flash-image-edision: | $(IMAGE_DIR) host-lbzip2
 	rm -rf $(IMAGE_BUILD_DIR)
 	$(INSTALL) -d $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)
 	cp $(KERNEL_BOOT_ZIMAGE) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/kernel.bin
-	$(CD) $(ROOTFS_DIR); \
-		tar -cvf $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar $(TAR_ROOT_OWNER) -C $(ROOTFS_DIR) . >/dev/null 2>&1; \
-		bzip2 $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar
+	$(call ROOTFS_BZ2_COPY,$(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar.bz2)
 	# Create minimal image
 	$(CD) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR); \
 		tar -czf $(IMAGE_DIR)/$(IMAGE_NAME).tgz kernel.bin rootfs.tar.bz2
@@ -376,7 +393,7 @@ EDISION_SWAP_PARTITION_OFFSET = $(shell expr $(EDISION_ROOTFS4_PARTITION_OFFSET)
 
 # the recovery image of the whole eMMC (emmc.img) and the image of one slot
 # (kernel.bin, rootfs.tar.bz2), in the directory the box looks for on USB
-flash-image-edision-multi: | $(IMAGE_DIR) host-fakeroot
+flash-image-edision-multi: | $(IMAGE_DIR) host-fakeroot host-lbzip2
 	rm -rf $(IMAGE_BUILD_DIR)
 	$(INSTALL) -d $(IMAGE_BUILD_DIR)
 	# Create a sparse image block
@@ -412,13 +429,11 @@ flash-image-edision-multi: | $(IMAGE_DIR) host-fakeroot
 	$(INSTALL) -d $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)
 	mv $(EDISION_EMMC_IMAGE) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)
 	cp $(KERNEL_BOOT_ZIMAGE) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/kernel.bin
-	$(CD) $(ROOTFS_DIR); \
-		tar -cvf $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar $(TAR_ROOT_OWNER) -C $(ROOTFS_DIR) . >/dev/null 2>&1; \
-		bzip2 $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar
+	$(call ROOTFS_BZ2_COPY,$(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar.bz2)
 	echo $(IMAGE_PREFIX) > $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/imageversion
 	echo "rename this file to 'force' to force an update without confirmation" > $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/noforce
 	$(CD) $(IMAGE_BUILD_DIR); \
-		zip -r $(IMAGE_DIR)/$(IMAGE_NAME)_multi_usb.zip $(IMAGE_SUBDIR)/*
+		zip -r -n .bz2 $(IMAGE_DIR)/$(IMAGE_NAME)_multi_usb.zip $(IMAGE_SUBDIR)/*
 	rm -rf $(IMAGE_BUILD_DIR)
 
 # -----------------------------------------------------------------------------
@@ -517,7 +532,7 @@ flash-image-hd6x-multi-recovery: | $(IMAGE_DIR)
 	echo "This is necessary to avoid problems with the image if the partition structure (bootargs) changes." >> $(IMAGE_BUILD_DIR)/recovery_$(BOXMODEL)_read.me
 	echo "A small change can destroy all your installed images. So you better leave it and don't install it if it's not needed." >> $(IMAGE_BUILD_DIR)/recovery_$(BOXMODEL)_read.me
 	$(CD) $(IMAGE_BUILD_DIR); \
-		zip -r $(IMAGE_DIR)/$(IMAGE_NAME)_multi_recovery.zip *
+		zip -r -n .bz2 $(IMAGE_DIR)/$(IMAGE_NAME)_multi_recovery.zip *
 	rm -rf $(IMAGE_BUILD_DIR)
 
 # multibox, multiboxse
@@ -627,37 +642,33 @@ flash-image-multibox-multi-recovery: | $(IMAGE_DIR)
 	echo "This is necessary to avoid problems with the image if the partition structure (bootargs) changes." >> $(IMAGE_BUILD_DIR)/recovery_$(BOXMODEL)_read.me
 	echo "A small change can destroy all your installed images. So you better leave it and don't install it if it's not needed." >> $(IMAGE_BUILD_DIR)/recovery_$(BOXMODEL)_read.me
 	$(CD) $(IMAGE_BUILD_DIR); \
-		zip -r $(IMAGE_DIR)/$(IMAGE_NAME)_multi_recovery.zip *
+		zip -r -n .bz2 $(IMAGE_DIR)/$(IMAGE_NAME)_multi_recovery.zip *
 	rm -rf $(IMAGE_BUILD_DIR)
 
 flash-image-hd6x-single: $(if $(filter $(BOXMODEL),hd60 hd61),flash-image-hd6x-multi-recovery)
 flash-image-hd6x-single: $(if $(filter $(BOXMODEL),multibox multiboxse),flash-image-multibox-multi-recovery)
-flash-image-hd6x-single: | $(IMAGE_DIR)
+flash-image-hd6x-single: | $(IMAGE_DIR) host-lbzip2
 	rm -rf $(IMAGE_BUILD_DIR)
 	$(INSTALL) -d $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)
 	cp $(KERNEL_BOOT_UIMAGE) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/uImage
-	$(CD) $(ROOTFS_DIR); \
-		tar -cvf $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar $(TAR_ROOT_OWNER) -C $(ROOTFS_DIR) . >/dev/null 2>&1; \
-		bzip2 $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar
+	$(call ROOTFS_BZ2_COPY,$(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar.bz2)
 	echo $(IMAGE_NAME) > $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/imageversion
 	echo "$(IMAGE_NAME)_single_mmc.zip" > $(IMAGE_BUILD_DIR)/unforce_$(BOXMODEL).txt
 	echo "Rename the unforce_$(BOXMODEL).txt to force_$(BOXMODEL).txt and move it to the root of your usb-stick" > $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/force_$(BOXMODEL)_read.me
 	echo "When you enter the recovery menu then it will force to install the image $(IMAGE_NAME)_single_mmc.zip into image-slot1" >> $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/force_$(BOXMODEL)_read.me
 	$(CD) $(IMAGE_BUILD_DIR); \
-		zip -r $(IMAGE_DIR)/$(IMAGE_NAME)_single_mmc.zip *
+		zip -r -n .bz2 $(IMAGE_DIR)/$(IMAGE_NAME)_single_mmc.zip *
 	rm -rf $(IMAGE_BUILD_DIR)
 
 # -----------------------------------------------------------------------------
 
 # armbox vu+
 flash-image-vuplus: IMAGE_DATE=$(shell cat $(ROOTFS_DIR)/.version | grep "^version=" | cut -d= -f2 | cut -c 8-)
-flash-image-vuplus: | $(IMAGE_DIR)
+flash-image-vuplus: | $(IMAGE_DIR) host-lbzip2
 	rm -rf $(IMAGE_BUILD_DIR)
 	$(INSTALL) -d $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)
 	cp $(KERNEL_BOOT_ZIMAGE) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/kernel_auto.bin
-	$(CD) $(ROOTFS_DIR); \
-		tar -cvf $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar $(TAR_ROOT_OWNER) -C $(ROOTFS_DIR) . >/dev/null 2>&1; \
-		bzip2 $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar
+	$(call ROOTFS_BZ2_COPY,$(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar.bz2)
 	# Create minimal image
 	$(CD) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR); \
 		tar -czf $(IMAGE_DIR)/$(IMAGE_NAME).tgz kernel_auto.bin rootfs.tar.bz2
@@ -665,7 +676,7 @@ flash-image-vuplus: | $(IMAGE_DIR)
 	rm -rf $(IMAGE_BUILD_DIR)
 
 flash-image-vuplus-multi: vmlinuz-initrd
-flash-image-vuplus-multi: | $(IMAGE_DIR)
+flash-image-vuplus-multi: | $(IMAGE_DIR) host-lbzip2
 	rm -rf $(IMAGE_BUILD_DIR)
 	$(INSTALL) -d $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)
 	cp $(SUPPORT_DIR)/splash-images/ni-splash.bmp $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/splash_auto.bin
@@ -676,9 +687,7 @@ flash-image-vuplus-multi: | $(IMAGE_DIR)
 	cp $(KERNEL_BOOT_ZIMAGE) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/kernel3_auto.bin
 	cp $(KERNEL_BOOT_ZIMAGE) $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/kernel4_auto.bin
 	echo Dummy for update. > $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs.tar.bz2
-	$(CD) $(ROOTFS_DIR); \
-		tar -cvf $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs1.tar $(TAR_ROOT_OWNER) -C $(ROOTFS_DIR) . >/dev/null 2>&1; \
-		bzip2 $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs1.tar
+	$(call ROOTFS_BZ2_COPY,$(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs1.tar.bz2)
 	echo Dummy for update. > $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs2.tar.bz2
 	echo Dummy for update. > $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs3.tar.bz2
 	echo Dummy for update. > $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/rootfs4.tar.bz2
@@ -691,7 +700,7 @@ endif
 	echo $(IMAGE_PREFIX) > $(IMAGE_BUILD_DIR)/$(IMAGE_SUBDIR)/imageversion
 	# Create final USB-image
 	$(CD) $(IMAGE_BUILD_DIR); \
-		zip -r $(IMAGE_DIR)/$(IMAGE_NAME)_multi_usb.zip $(IMAGE_SUBDIR)/*
+		zip -r -n .bz2 $(IMAGE_DIR)/$(IMAGE_NAME)_multi_usb.zip $(IMAGE_SUBDIR)/*
 	rm -rf $(IMAGE_BUILD_DIR)
 
 # -----------------------------------------------------------------------------
