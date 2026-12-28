@@ -153,12 +153,9 @@ ifeq ($(BS_PACKAGE_NEUTRINO_PIP),y)
   NEUTRINO_CONF_OPTS += --enable-pip
 endif
 
-# the package manager (Paketverwaltung) for the .ipk add-ons,
-# where opkg is in the image; see NI_OPKG in package/pkg-configuration.mk
-ifeq ($(NI_OPKG),y)
-  NEUTRINO_DEPENDENCIES += opkg
-  NEUTRINO_CONF_OPTS += --enable-pkg-management
-endif
+# the package manager (Paketverwaltung) for the .ipk; opkg is in every image
+NEUTRINO_DEPENDENCIES += opkg
+NEUTRINO_CONF_OPTS += --enable-pkg-management
 
 ifeq ($(BS_PACKAGE_NEUTRINO_AUDIODEC_FFMPEG),y)
   NEUTRINO_CONF_OPTS += --enable-ffmpegdec

@@ -18,10 +18,8 @@ target-strip: | $(TARGET_DIR)
 
 .version: $(TARGET_DIR)/.version
 $(TARGET_DIR)/.version: | $(TARGET_DIR)
-ifeq ($(NI_OPKG),y)
 	test -n "$(IPK_ABI)" || \
-		{ echo "cannot tell the gcc and glibc version of $(TARGET_CC)"; exit 1; }
-endif
+		{ echo "cannot tell the gcc and C library version of $(TARGET_CC)"; exit 1; }
 	echo "distro=NI"							 > $(@)
 	echo "imagename=NI \o/ Neutrino-Image$(if $(NEUTRINO_FLAVOUR_DESC), $(NEUTRINO_FLAVOUR_DESC))" >> $(@)
 	echo "imagedescription=$(IMAGE_DESC)"					>> $(@)
@@ -36,9 +34,7 @@ ifeq ($(BOXTYPE),$(filter $(BOXTYPE),armbox mipsbox))
 	echo "imagedir=$(IMAGE_SUBDIR)"						>> $(@)
 endif
 # the ABI level of the .ipk add-ons the image takes (package/pkg-ipk.mk)
-ifeq ($(NI_OPKG),y)
 	echo "ipk-abi=$(IPK_ABI)"						>> $(@)
-endif
 # Image info shows gui as GUI;
 # neutrino and libstb-hal tell which of their states the image holds
 ifneq ($(BS_PACKAGE_NEUTRINO_FLAVOUR),ni)
@@ -202,7 +198,7 @@ rootfs-opkg-feed: $(ROOTFS_DIR)
 ifneq ($(BS_PACKAGE_OPKG_FEED_URL),)
 	if [ -d $(ROOTFS_DIR)$(sysconfdir)/opkg ]; then \
 		test -n "$(IPK_ABI)" || \
-			{ echo "cannot tell the gcc and glibc version of $(TARGET_CC)"; exit 1; }; \
+			{ echo "cannot tell the gcc and C library version of $(TARGET_CC)"; exit 1; }; \
 		{ \
 			echo "src/gz ni-addons $(BS_PACKAGE_OPKG_FEED_URL)/$(IPK_ABI)/$(BOXMODEL)"; \
 			$(if $(NI_OPKG_GROUP),echo "src/gz ni-addons-$(NI_OPKG_GROUP) $(BS_PACKAGE_OPKG_FEED_URL)/$(IPK_ABI)/$(NI_OPKG_GROUP)";) \

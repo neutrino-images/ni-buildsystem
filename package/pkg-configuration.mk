@@ -82,15 +82,6 @@ ifeq ($(BS_PACKAGE_DMXCSA),y)
   endif
 endif
 
-# opkg and the .ipk add-ons (package/pkg-ipk.mk): on the boxes with room
-# for them; neutrino gets its package manager there
-NI_OPKG_BOXSERIES = \
-	hd5x hd6x edision4k \
-	vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse vuduo \
-	apollo shiner kronos kronos_v2 nevis
-
-NI_OPKG = $(if $(filter $(BOXSERIES),$(NI_OPKG_BOXSERIES)),y,n)
-
 # opkg: the group of boxes that share add-ons built against the GL driver,
 # as Qt is (qt5base): v3d, the Broadcom driver of the hd5x and Vu+
 # armboxes, or mali, the one of the hd6x; their add-ons are packed once for

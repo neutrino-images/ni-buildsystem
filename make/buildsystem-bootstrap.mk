@@ -56,9 +56,7 @@ BOOTSTRAP += $(STAGING_DIR)
 BOOTSTRAP += $(IMAGE_DIR)
 BOOTSTRAP += $(UPDATE_DIR)
 # the feeds of the .ipk add-ons (package/pkg-ipk.mk)
-ifeq ($(NI_OPKG),y)
-  BOOTSTRAP += addons-dirs
-endif
+BOOTSTRAP += addons-dirs
 BOOTSTRAP += host-tools
 
 # target related

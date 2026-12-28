@@ -31,7 +31,10 @@ IMAGE_PACKAGES += mtd-utils
 IMAGE_PACKAGES += ushare
 IMAGE_PACKAGES += xupnpd
 IMAGE_PACKAGES += inadyn
+# no room for it on the nevis, but for opkg
+ifneq ($(BOXMODEL),nevis)
 IMAGE_PACKAGES += samba
+endif
 IMAGE_PACKAGES += vsftpd
 IMAGE_PACKAGES += dropbear
 IMAGE_PACKAGES += busybox
@@ -96,10 +99,7 @@ endif
 ifeq ($(NI_DMXCSA),y)
 IMAGE_PACKAGES += dmxcsa
 endif
-# see NI_OPKG in package/pkg-configuration.mk
-ifeq ($(NI_OPKG),y)
 IMAGE_PACKAGES += opkg
-endif
 IMAGE_PACKAGES += autofs
 IMAGE_PACKAGES += sysconfdir
 IMAGE_PACKAGES += init-scripts

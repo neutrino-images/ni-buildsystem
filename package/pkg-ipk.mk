@@ -64,9 +64,9 @@ endif
 # with IPK_FEED=n, so the feed is written once, at the end
 IPK_FEED ?= y
 
-# the ABI level of the image and its add-ons, from the gcc and glibc version
-# of the toolchain, e.g. gcc16.2.0-glibc2.44 (ipk-abi.sh): all images built
-# with one toolchain share the add-ons
+# the ABI level of the image and its add-ons, from the gcc and C library
+# version of the toolchain, e.g. gcc16.2.0-glibc2.44 (ipk-abi.sh): all images
+# built with one toolchain share the add-ons
 # (with PATH, which has the toolchain: make before 4.4 runs $(shell) with
 # the PATH it was started with, not the one of the makefiles)
 IPK_ABI = $(call lazy-once,IPK_ABI,$$(shell PATH='$(PATH)' $(SUPPORT_DIR)/scripts/ipk-abi.sh $(TARGET_CC)))
@@ -123,7 +123,7 @@ define ipk-package # (pkg)
 	@grep -qx 'Package: ni-image' $(ROOTFS_OPKG_STATUS) 2>/dev/null || \
 		{ echo "$(ROOTFS_OPKG_STATUS) has no ni-image; build the image first"; false; }
 	@test -n "$(IPK_ABI)" || \
-		{ echo "cannot tell the gcc and glibc version of $(TARGET_CC)"; false; }
+		{ echo "cannot tell the gcc and C library version of $(TARGET_CC)"; false; }
 	rm -rf $(IPK_BUILD_DIR)/$(1)
 	$(INSTALL) -d $(IPK_BUILD_DIR)/$(1)/CONTROL $(IPK_BUILD_DIR)/$(1)/data
 	@$(if $($(call UPPERCASE,$(1))_IPK_FILES),,test -f $(TARGET_FILES_LIST_DIR)/$(1).list || \
