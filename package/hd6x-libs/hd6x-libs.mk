@@ -38,6 +38,9 @@ HD6X_LIBS_DIR = $($(call UPPERCASE,$(BOXMODEL))_LIBS_DIR)
 HD6X_LIBS_SOURCE = $($(call UPPERCASE,$(BOXMODEL))_LIBS_SOURCE)
 HD6X_LIBS_SITE = $($(call UPPERCASE,$(BOXMODEL))_LIBS_SITE)
 
+# one of the libraries needs libcurl.so.4
+HD6X_LIBS_DEPENDENCIES = libcurl
+
 # fix non-existing subdir in zip
 HD6X_LIBS_EXTRACT_DIR = $($(PKG)_DIR)
 
