@@ -64,6 +64,7 @@ define kernel-module
 	$(eval PKG_MODE = $(pkg-mode))
 	$(if $(pkg-cache-hit),$(call PKG_CACHE_RESTORE,$(1)),
 	$(call PREPARE,$(1))
+	$(call KERNEL_TREE_NEEDED)
 	$(if $(filter $(1),$(PKG_NO_BUILD)),,$(call KERNEL_MODULE_BUILD))
 	$(if $(filter $(1),$(PKG_NO_INSTALL)),,$(call KERNEL_MODULE_INSTALL))
 	$(Q)$(call LINUX_RUN_DEPMOD)

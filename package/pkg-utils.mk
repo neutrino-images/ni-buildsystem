@@ -566,8 +566,10 @@ ifeq ($(PKG_MODE),LUAROCKS)
     $(PKG)_DEPENDENCIES += luainterpreter
   endif
 endif
+# a kernel module names the kernel among its dependencies itself too, so it
+# is in its fingerprint (package/pkg-cache.mk), made before this is read
 ifeq ($(PKG_MODE),KERNEL_MODULE)
-  $(PKG)_DEPENDENCIES += kernel-$(BOXTYPE)
+  $(PKG)_DEPENDENCIES := $(sort $($(PKG)_DEPENDENCIES) kernel)
 endif
 ifeq ($(PKG_MODE),LUKE)
   $(PKG)_DEPENDENCIES += host-luainterpreter
@@ -644,6 +646,8 @@ PKG_NO_CONFIGURE = pkg-no-configure
 PKG_NO_BUILD = pkg-no-build
 PKG_NO_INSTALL = pkg-no-install
 PKG_NO_TOUCH = pkg-no-touch
+# no file lists: a step of a package that installs nothing (kernel.prepare)
+PKG_NO_FILES_LIST = pkg-no-files-list
 
 # -----------------------------------------------------------------------------
 
@@ -844,7 +848,7 @@ define PREPARE # (control-flag(s))
 	$(if $(VERBOSE),$(call PKG_DEBUG_VARIABLES,$(1)))
 	$(call STARTUP)
 	$(if $($(PKG)_DEPENDENCIES),$(call DEPENDENCIES))
-	$(if $(filter $(PKG_DESTINATION),TARGET),$(call TARGET_FILES_LIST,before))
+	$(if $(filter $(PKG_DESTINATION),TARGET),$(if $(filter $(1),$(PKG_NO_FILES_LIST)),,$(call TARGET_FILES_LIST,before)))
 	$(call PKG_CACHE_BEFORE)
 	$(if $(filter $(1),$(PKG_NO_DOWNLOAD)),,$(call DOWNLOAD,$($(PKG)_SITE),$($(PKG)_SOURCE)))
 	$(if $(filter $(1),$(PKG_NO_EXTRACT)),,$(call EXTRACT,$(BUILD_DIR)))

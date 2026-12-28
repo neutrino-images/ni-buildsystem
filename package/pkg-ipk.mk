@@ -148,6 +148,7 @@ IPK_CONTENT_DIR = $(CACHE_DIR)/$(IPK_ABI)/$(IPK_ARCH)/content-$(if $(filter $(IP
 # on the box (ipk-scripts.sh)
 IPK_FILES_EXCLUDE = \
 	^$(REMOVE_DIR)/ \
+	^/boot/ \
 	^$(localstatedir)/lib/opkg/ \
 	^$(base_libdir)/modules/[^/]+/modules\.((alias|dep|devname|softdep|weakdep|symbols|builtin\.alias)(\.bin)?|builtin\.bin)$$ \
 	^$(base_includedir)/ \

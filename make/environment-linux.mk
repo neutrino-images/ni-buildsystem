@@ -192,6 +192,13 @@ KERNEL_ZIMAGE     = $(KERNEL_OBJ_DIR)/arch/$(TARGET_ARCH)/boot/zImage
 KERNEL_ZIMAGE_DTB = $(KERNEL_OBJ_DIR)/arch/$(TARGET_ARCH)/boot/zImage_dtb
 KERNEL_VMLINUX    = $(KERNEL_OBJ_DIR)/vmlinux
 
+# where the kernel package installs its images (package/kernel/kernel.mk),
+# for the flash images; not packed into the .ipk
+KERNEL_BOOT_DIR       = $(TARGET_DIR)/boot
+KERNEL_BOOT_UIMAGE    = $(KERNEL_BOOT_DIR)/$(notdir $(KERNEL_UIMAGE))
+KERNEL_BOOT_ZIMAGE    = $(KERNEL_BOOT_DIR)/zImage
+KERNEL_BOOT_ZIMAGE_DTB = $(KERNEL_BOOT_DIR)/zImage_dtb
+
 # -----------------------------------------------------------------------------
 
 ifeq ($(BOXMODEL),$(filter $(BOXMODEL),vuduo))

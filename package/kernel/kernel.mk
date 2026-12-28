@@ -280,99 +280,168 @@ else
 LINUX_KERNEL_OLDCONFIG = silentoldconfig
 endif
 
-kernel.do_checkout: $(SOURCE_DIR)/$(NI_LINUX_KERNEL)
+# -----------------------------------------------------------------------------
+#
+# The kernel is a package (generic-package): its images go to
+# $(KERNEL_BOOT_DIR) in TARGET_DIR, for the flash images (make/flash-images.mk)
+# and the update of a coolstream box ($(TARGET_localstatedir)/update);
+# /boot is not packed (IPK_FILES_EXCLUDE), the modules are: the .ipk of the
+# kernel. Like any package it comes from the cache (package/pkg-cache.mk)
+# when nothing changed; its build directory is kept for the kernel modules
+# of other sources (kernel-module), which a kernel from the cache does not
+# have: such a module builds the kernel's tree first (kernel.tree).
+
+KERNEL_KEEP_BUILD_DIR = YES
+KERNEL_CACHE = YES
+
+KERNEL_IPK_DESCRIPTION = Linux kernel $(KERNEL_VERSION): its modules
+KERNEL_IPK_SECTION = base
+KERNEL_IPK_ESSENTIAL = YES
+
+# a kernel from git (coolstream) is copied from its checkout in SOURCE_DIR
+ifeq ($(KERNEL_SOURCE),git)
+KERNEL_PKG_FLAGS = $(PKG_NO_DOWNLOAD) $(PKG_NO_EXTRACT)
+
+define KERNEL_EXTRACT_GIT
 	$(CD) $(SOURCE_DIR)/$(NI_LINUX_KERNEL); \
 		git checkout $(KERNEL_BRANCH)
-
-kernel.do_prepare: | $(DEPS_DIR) $(BUILD_DIR)
-	$(MAKE) kernel.do_prepare_$(if $(filter $(KERNEL_SOURCE),git),git,tar)
-	$(REMOVE)/$(KERNEL_OBJ)
-	$(REMOVE)/$(KERNEL_MODULES)
-	$(MKDIR)/$(KERNEL_OBJ)
-	$(MKDIR)/$(KERNEL_MODULES)
-	$(INSTALL_DATA) $(KERNEL_CONFIG) $(KERNEL_OBJ_DIR)/.config
-ifeq ($(LINUX_KERNEL_OLDCONFIG),olddefconfig)
-	# Kconfig of 5.x asks the compiler and the linker; without the toolchain
-	# (crosstool needs only the headers, which go without a config)
-	# kernel.do_compile does it. The linker tells: host-ccache puts a link for
-	# the cross gcc into host/bin before there is a toolchain behind it
-	if type $(TARGET_LD) >/dev/null 2>&1; then \
-		$(MAKE) -C $(BUILD_DIR)/$(KERNEL_DIR) $(LINUX_KERNEL_MAKE_VARS) olddefconfig; \
-	fi
-else
-	$(MAKE) -C $(BUILD_DIR)/$(KERNEL_DIR) $(LINUX_KERNEL_MAKE_VARS) $(LINUX_KERNEL_OLDCONFIG)
-endif
-ifeq ($(IMAGE_LAYOUT),subdirboot)
-	$(INSTALL_DATA) $(PKG_FILES_DIR)/initramfs-subdirboot.cpio.gz $(KERNEL_OBJ_DIR)
-endif
-	$(call TOUCH)
-
-kernel.do_prepare_git:
-	$(MAKE) kernel.do_checkout
-	#
-	$(REMOVE)/$(KERNEL_DIR)
 	tar -C $(SOURCE_DIR) --exclude-vcs -cp $(NI_LINUX_KERNEL) | tar -C $(BUILD_DIR) -x
 	$(CD) $(BUILD_DIR); \
 		mv $(NI_LINUX_KERNEL) $(KERNEL_DIR)
-
-kernel.do_prepare_tar:
-	$(call PREPARE)
-	$(LINUX_FIX_YYLLOC)
+endef
+KERNEL_PRE_PATCH_HOOKS += KERNEL_EXTRACT_GIT
+else
+KERNEL_POST_PATCH_HOOKS += LINUX_FIX_YYLLOC
 ifneq ($(BOXTYPE),coolstream)
-	$(LINUX_FIXUPS)
+KERNEL_POST_PATCH_HOOKS += LINUX_FIXUPS
+endif
 endif
 
-kernel.do_compile: kernel.do_prepare
+# make/environment-linux.mk (version, source, config, make variables of the
+# kernel) goes into the fingerprint; for a kernel from git the commit of its
+# branch, with what differs from it in the checkout; and the DTB from
+# ni-drivers-bin it is put together with.
+KERNEL_CACHE_INPUTS = \
+	linux $(call pkg-cache-hash-files,make/environment-linux.mk) \
+	$(if $(filter $(KERNEL_SOURCE),git),git $(shell \
+		clone=$(SOURCE_DIR)/$(NI_LINUX_KERNEL); \
+		git -C $$clone rev-parse -q --verify '$(KERNEL_BRANCH)^{commit}' 2>/dev/null || echo none; \
+		cd $$clone 2>/dev/null && { git diff $(KERNEL_BRANCH); git ls-files -o --exclude-standard -z | xargs -0 -r sha256sum; } \
+			2>/dev/null | sha256sum | cut -c1-64)) \
+	$(if $(filter-out $(BUILD_DIR)/%,$(KERNEL_DTB)),dtb $(shell sha256sum < $(KERNEL_DTB) 2>/dev/null | cut -c1-64))
+
+# the headers and the source of the kernel, for the packages that are built
+# with them (dvb-apps, crosstool-ng): made of the kernel, its fingerprint is
+# theirs
+KERNEL_HEADERS_CACHE_INPUTS = kernel $(call pkg-cache-fp,kernel)
+KERNEL_TARBALL_CACHE_INPUTS = kernel $(call pkg-cache-fp,kernel)
+
+# a new object tree for each build
+define KERNEL_CLEAN_TREE
+	$(REMOVE)/$(KERNEL_OBJ)
+	$(REMOVE)/$(KERNEL_MODULES)
+endef
+KERNEL_PRE_CONFIGURE_HOOKS += KERNEL_CLEAN_TREE
+
+# Kconfig of 5.x asks the compiler and the linker; without the toolchain
+# (crosstool-ng needs only the headers, which go without a config) the
+# build does it. The linker tells: host-ccache puts a link for the cross gcc
+# into host/bin before there is a toolchain behind it.
 ifeq ($(LINUX_KERNEL_OLDCONFIG),olddefconfig)
+define KERNEL_OLDCONFIG
+	if type $(TARGET_LD) >/dev/null 2>&1; then \
+		$(MAKE) -C $(BUILD_DIR)/$(KERNEL_DIR) $(LINUX_KERNEL_MAKE_VARS) olddefconfig; \
+	fi
+endef
+define KERNEL_OLDCONFIG_BUILD
 	$(MAKE) -C $(BUILD_DIR)/$(KERNEL_DIR) $(LINUX_KERNEL_MAKE_VARS) olddefconfig
+endef
+else
+define KERNEL_OLDCONFIG
+	$(MAKE) -C $(BUILD_DIR)/$(KERNEL_DIR) $(LINUX_KERNEL_MAKE_VARS) $(LINUX_KERNEL_OLDCONFIG)
+endef
 endif
+
+define KERNEL_CONFIGURE_CMDS
+	$(MKDIR)/$(KERNEL_OBJ)
+	$(MKDIR)/$(KERNEL_MODULES)
+	$(INSTALL_DATA) $(KERNEL_CONFIG) $(KERNEL_OBJ_DIR)/.config
+	$(KERNEL_OLDCONFIG)
+	$(if $(filter $(IMAGE_LAYOUT),subdirboot),
+	$(INSTALL_DATA) $(PKG_FILES_DIR)/initramfs-subdirboot.cpio.gz $(KERNEL_OBJ_DIR))
+endef
+
+define KERNEL_BUILD_CMDS
+	$(KERNEL_OLDCONFIG_BUILD)
 	$(MAKE) -C $(BUILD_DIR)/$(KERNEL_DIR) $(LINUX_KERNEL_MAKE_VARS) modules $(KERNEL_MAKE_TARGETS)
-	$(MAKE) -C $(BUILD_DIR)/$(KERNEL_DIR) $(LINUX_KERNEL_MAKE_VARS) modules_install
-ifneq ($(KERNEL_DTB),$(empty))
-	cat $(KERNEL_ZIMAGE) $(KERNEL_DTB) > $(KERNEL_ZIMAGE_DTB)
-endif
-	$(call TOUCH)
+	# without depmod: it is run for TARGET_DIR (KERNEL_INSTALL_MODULES_*)
+	$(MAKE) -C $(BUILD_DIR)/$(KERNEL_DIR) $(LINUX_KERNEL_MAKE_VARS) DEPMOD=true modules_install
+	$(if $(KERNEL_DTB),
+	cat $(KERNEL_ZIMAGE) $(KERNEL_DTB) > $(KERNEL_ZIMAGE_DTB))
+endef
 
-# -----------------------------------------------------------------------------
+# the images, as far as there are
+KERNEL_BOOT_FILES = \
+	$(KERNEL_ZIMAGE) $(KERNEL_ZIMAGE_DTB) $(KERNEL_UIMAGE) \
+	$(filter $(BUILD_DIR)/%,$(KERNEL_DTB)) \
+	$(if $(filter $(KERNEL_IMAGE),vmlinux),$(KERNEL_VMLINUX))
 
-kernel: kernel-$(BOXTYPE) kernel-modules-$(BOXTYPE)
-	$(call TOUCH)
+define KERNEL_INSTALL_IMAGES
+	$(INSTALL) -d $(KERNEL_BOOT_DIR)
+	for f in $(KERNEL_BOOT_FILES); do \
+		if [ -f $$f ]; then $(INSTALL_DATA) $$f $(KERNEL_BOOT_DIR)/; fi; \
+	done
+endef
 
-# -----------------------------------------------------------------------------
+# modules.builtin.modinfo, which kernels before 5.2 do not make, but depmod
+# of kmod looks for (a warning for each run); empty then
+define KERNEL_INSTALL_MODINFO
+	if [ -f $(KERNEL_modulesdir)/modules.builtin.modinfo ]; then \
+		$(INSTALL_DATA) $(KERNEL_modulesdir)/modules.builtin.modinfo $(TARGET_modulesdir); \
+	else \
+		touch $(TARGET_modulesdir)/modules.builtin.modinfo; \
+	fi
+endef
 
-kernel-coolstream: kernel-coolstream-$(BOXSERIES)
-	$(call TOUCH)
+# the modules: those the coolstream hd1 has room for, stripped; else all
+define KERNEL_INSTALL_MODULES_HD1
+	for module in $(STRIP_MODULES_COOLSTREAM_HD1); do \
+		$(INSTALL) -d $(TARGET_modulesdir)/$$(dirname $$module); \
+		$(TARGET_OBJCOPY) --strip-unneeded $(KERNEL_modulesdir)/$$module $(TARGET_modulesdir)/$$module; \
+	done
+	rm -f $(TARGET_modulesdir)/usb-storage.ko # already builtin
+	$(KERNEL_INSTALL_MODINFO)
+	$(LINUX_RUN_DEPMOD)
+	find $(TARGET_modulesdir) -type f -name 'modules.*' -not -name 'modules.dep' -not -name 'modules.builtin.modinfo' -print0 | xargs -0 -r rm --
+endef
 
-kernel-coolstream-hd1: kernel.do_compile | $(IMAGE_DIR)
-	$(HOST_MKIMAGE_BINARY) -A $(TARGET_ARCH) -O linux -T kernel -C none -a 0x48000 -e 0x48000 -n "$(KERNEL_NAME)" -d $(KERNEL_ZIMAGE) $(TARGET_localstatedir)/update/zImage
-	$(INSTALL_DATA) $(TARGET_localstatedir)/update/zImage $(IMAGE_DIR)/$(IMAGE_NAME)-zImage.img
-	$(call TOUCH)
+define KERNEL_INSTALL_MODULES_ALL
+	$(INSTALL_COPY) $(KERNEL_modulesdir)/kernel $(TARGET_modulesdir)
+	$(INSTALL_DATA) $(KERNEL_modulesdir)/modules.builtin $(TARGET_modulesdir)
+	$(INSTALL_DATA) $(KERNEL_modulesdir)/modules.order $(TARGET_modulesdir)
+	$(KERNEL_INSTALL_MODINFO)
+	$(LINUX_RUN_DEPMOD)
+endef
 
-kernel-coolstream-hd2: kernel.do_compile | $(IMAGE_DIR)
-	$(HOST_MKIMAGE_BINARY) -A $(TARGET_ARCH) -O linux -T kernel -C none -a 0x8000 -e 0x8000 -n "$(KERNEL_NAME)" -d $(KERNEL_ZIMAGE_DTB) $(TARGET_localstatedir)/update/vmlinux.ub.gz
-	$(INSTALL_DATA) $(TARGET_localstatedir)/update/vmlinux.ub.gz $(IMAGE_DIR)/$(IMAGE_NAME)-vmlinux.ub.gz
-ifeq ($(BOXMODEL),$(filter $(BOXMODEL),apollo shiner))
-  ifeq ($(BOXMODEL),apollo)
-	# create kernel for shiner too when building apollo
-	$(INSTALL_DATA) $(TARGET_localstatedir)/update/vmlinux.ub.gz $(IMAGE_DIR)/$(subst apollo,shiner,$(IMAGE_NAME))-vmlinux.ub.gz
-  else ifeq ($(BOXMODEL),shiner)
-	# create kernel for apollo too when building shiner
-	$(INSTALL_DATA) $(TARGET_localstatedir)/update/vmlinux.ub.gz $(IMAGE_DIR)/$(subst shiner,apollo,$(IMAGE_NAME))-vmlinux.ub.gz
-  endif
-endif
-	$(call TOUCH)
+# the update of a coolstream box, in the root filesystem
+define KERNEL_INSTALL_UPDATE_HD1
+	$(INSTALL) -d $(TARGET_localstatedir)/update
+	$(HOST_MKIMAGE_BINARY) -A $(TARGET_ARCH) -O linux -T kernel -C none -a 0x48000 -e 0x48000 -n "$(KERNEL_NAME)" \
+		-d $(KERNEL_ZIMAGE) $(TARGET_localstatedir)/update/zImage
+endef
 
-kernel-armbox: kernel.do_compile | $(IMAGE_DIR)
-	$(call TOUCH)
+define KERNEL_INSTALL_UPDATE_HD2
+	$(INSTALL) -d $(TARGET_localstatedir)/update
+	$(HOST_MKIMAGE_BINARY) -A $(TARGET_ARCH) -O linux -T kernel -C none -a 0x8000 -e 0x8000 -n "$(KERNEL_NAME)" \
+		-d $(KERNEL_ZIMAGE_DTB) $(TARGET_localstatedir)/update/vmlinux.ub.gz
+endef
 
-kernel-mipsbox: kernel.do_compile | $(IMAGE_DIR)
-	gzip -9c < $(KERNEL_VMLINUX) > $(IMAGE_DIR)/kernel-$(BOXTYPE_SC)-$(BOXMODEL).bin
-	$(call TOUCH)
-
-# -----------------------------------------------------------------------------
-
-kernel-modules-coolstream: kernel-modules-coolstream-$(BOXSERIES)
-	$(call TOUCH)
+define KERNEL_INSTALL_CMDS
+	$(KERNEL_INSTALL_IMAGES)
+	$(INSTALL) -d $(TARGET_modulesdir)
+	$(if $(filter $(BOXSERIES),hd1),$(KERNEL_INSTALL_UPDATE_HD1),$(if $(filter $(BOXSERIES),hd2),$(KERNEL_INSTALL_UPDATE_HD2)))
+	$(if $(filter $(BOXSERIES),hd1),$(KERNEL_INSTALL_MODULES_HD1),$(KERNEL_INSTALL_MODULES_ALL))
+endef
 
 STRIP_MODULES_COOLSTREAM_HD1  =
 STRIP_MODULES_COOLSTREAM_HD1 += kernel/drivers/mtd/devices/mtdram.ko
@@ -386,60 +455,62 @@ STRIP_MODULES_COOLSTREAM_HD1 += kernel/fs/autofs4/autofs4.ko
 STRIP_MODULES_COOLSTREAM_HD1 += kernel/fs/cifs/cifs.ko
 STRIP_MODULES_COOLSTREAM_HD1 += kernel/fs/fuse/fuse.ko
 
-kernel-modules-coolstream-hd1: kernel-coolstream
-	$(INSTALL) -d $(TARGET_modulesdir)
-	for module in $(STRIP_MODULES_COOLSTREAM_HD1); do \
-		$(INSTALL) -d $(TARGET_modulesdir)/$$(dirname $$module); \
-		$(TARGET_OBJCOPY) --strip-unneeded $(KERNEL_modulesdir)/$$module $(TARGET_modulesdir)/$$module; \
-	done;
-	rm -f $(TARGET_modulesdir)/usb-storage.ko # already builtin
-	$(LINUX_RUN_DEPMOD)
-	find $(TARGET_modulesdir) -type f -name 'modules.*' -not -name 'modules.dep' -print0 | xargs -0 rm --
+kernel: | $(TARGET_DIR)
+	$(call generic-package,$(KERNEL_PKG_FLAGS))
+
+# -----------------------------------------------------------------------------
+
+# The source and the object tree of the kernel, without installing it: for
+# crosstool-ng (configured, kernel.prepare), and for a kernel module when
+# the kernel came from the cache (built, kernel.tree; kernel-module).
+kernel.prepare: | $(DEPS_DIR) $(BUILD_DIR)
+	$(call PREPARE,$(KERNEL_PKG_FLAGS) $(PKG_NO_FILES_LIST))
+	$(call KERNEL_CONFIGURE_CMDS)
 	$(call TOUCH)
 
-kernel-modules-coolstream-hd2: kernel-coolstream
-	$(INSTALL) -d $(TARGET_modulesdir)
-	$(INSTALL_COPY) $(KERNEL_modulesdir)/kernel $(TARGET_modulesdir)
-	$(INSTALL_DATA) $(KERNEL_modulesdir)/modules.builtin $(TARGET_modulesdir)
-	$(INSTALL_DATA) $(KERNEL_modulesdir)/modules.order $(TARGET_modulesdir)
-	$(LINUX_RUN_DEPMOD)
-	$(MAKE) rtl8192eu
-	$(call TOUCH)
+kernel.tree: | $(BUILD_DIR)
+	$(call PREPARE,$(KERNEL_PKG_FLAGS) $(PKG_NO_FILES_LIST))
+	$(call KERNEL_CLEAN_TREE)
+	$(call KERNEL_CONFIGURE_CMDS)
+	$(call KERNEL_BUILD_CMDS)
 
-kernel-modules-armbox: kernel-armbox
-	$(INSTALL) -d $(TARGET_modulesdir)
-	$(INSTALL_COPY) $(KERNEL_modulesdir)/kernel $(TARGET_modulesdir)
-	$(INSTALL_DATA) $(KERNEL_modulesdir)/modules.builtin $(TARGET_modulesdir)
-	$(INSTALL_DATA) $(KERNEL_modulesdir)/modules.order $(TARGET_modulesdir)
-	$(LINUX_RUN_DEPMOD)
-ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd5x hd6x))
-	$(MAKE) rtl8192eu
-	$(MAKE) rtl8812au
-	$(MAKE) rtl8822bu
+# in kernel-module, before the build
+define KERNEL_TREE_NEEDED
+	$(Q)if [ ! -f $(KERNEL_OBJ_DIR)/Module.symvers ] || [ ! -d $(BUILD_DIR)/$(KERNEL_DIR) ]; then \
+		$(call MESSAGE,"$(pkgname) needs the tree of the kernel: building it"); \
+		$(MAKE) kernel.tree; \
+	fi
+endef
+
+# -----------------------------------------------------------------------------
+
+# the kernel in IMAGE_DIR, for an update by hand (make/flash-images.mk)
+kernel-image: | $(IMAGE_DIR)
+ifeq ($(BOXSERIES),hd1)
+	$(INSTALL_DATA) $(TARGET_localstatedir)/update/zImage $(IMAGE_DIR)/$(IMAGE_NAME)-zImage.img
+else ifeq ($(BOXSERIES),hd2)
+	$(INSTALL_DATA) $(TARGET_localstatedir)/update/vmlinux.ub.gz $(IMAGE_DIR)/$(IMAGE_NAME)-vmlinux.ub.gz
+  ifeq ($(BOXMODEL),apollo)
+	# the kernel for shiner too when building apollo
+	$(INSTALL_DATA) $(TARGET_localstatedir)/update/vmlinux.ub.gz $(IMAGE_DIR)/$(subst apollo,shiner,$(IMAGE_NAME))-vmlinux.ub.gz
+  else ifeq ($(BOXMODEL),shiner)
+	# the kernel for apollo too when building shiner
+	$(INSTALL_DATA) $(TARGET_localstatedir)/update/vmlinux.ub.gz $(IMAGE_DIR)/$(subst shiner,apollo,$(IMAGE_NAME))-vmlinux.ub.gz
+  endif
+else ifeq ($(BOXTYPE),mipsbox)
+	gzip -9c < $(KERNEL_BOOT_DIR)/vmlinux > $(IMAGE_DIR)/kernel-$(BOXTYPE_SC)-$(BOXMODEL).bin
 endif
-ifeq ($(BOXSERIES),hd6x)
-	$(MAKE) hd6x-mali-drivers
-endif
-	$(call TOUCH)
-
-kernel-modules-mipsbox: kernel-mipsbox
-	$(INSTALL) -d $(TARGET_modulesdir)
-	$(INSTALL_COPY) $(KERNEL_modulesdir)/kernel $(TARGET_modulesdir)
-	$(INSTALL_DATA) $(KERNEL_modulesdir)/modules.builtin $(TARGET_modulesdir)
-	$(INSTALL_DATA) $(KERNEL_modulesdir)/modules.order $(TARGET_modulesdir)
-	$(LINUX_RUN_DEPMOD)
-	$(call TOUCH)
 
 # -----------------------------------------------------------------------------
 
 kernel-headers: $(KERNEL_HEADERS_DIR)
-$(KERNEL_HEADERS_DIR): kernel.do_prepare
+$(KERNEL_HEADERS_DIR): kernel.prepare
 	$(MAKE) -C $(BUILD_DIR)/$(KERNEL_DIR) $(LINUX_KERNEL_MAKE_VARS) headers_install
 
 kernel-tarball: $(KERNEL_TARBALL)
-$(KERNEL_TARBALL): kernel.do_prepare
+$(KERNEL_TARBALL): kernel.prepare
 	tar cf $(@) -C $(BUILD_DIR)/$(KERNEL_DIR) .
 
 # -----------------------------------------------------------------------------
 
-PHONY += kernel.do_checkout
+PHONY += kernel.tree kernel-image

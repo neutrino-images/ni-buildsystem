@@ -8,6 +8,17 @@
 # list here; BS_PACKAGES_OWN in config.local adds packages of your own.
 IMAGE_PACKAGES =
 IMAGE_PACKAGES += kernel
+# kernel modules of other sources
+ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd2 hd5x hd6x))
+IMAGE_PACKAGES += rtl8192eu
+endif
+ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd5x hd6x))
+IMAGE_PACKAGES += rtl8812au
+IMAGE_PACKAGES += rtl8822bu
+endif
+ifeq ($(BOXSERIES),hd6x)
+IMAGE_PACKAGES += hd6x-mali-drivers
+endif
 IMAGE_PACKAGES += blobs
 IMAGE_PACKAGES += neutrino
 IMAGE_PACKAGES += neutrino-plugins
