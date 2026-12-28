@@ -94,3 +94,23 @@ make update
 ```bash
 make clean
 ```
+
+Jede Box hat ihre eigenen Verzeichnisse: `root/<BOXMODEL>`,
+`.build/<Toolchain>/<BOXMODEL>`, `.deps/<BOXMODEL>` und
+`.files-list/<BOXMODEL>`. `make clean` räumt nur die der eingestellten Box
+auf; zum Wechsel auf eine andere Box ist kein `make clean` nötig.
+
+Die Verzeichnisse aller Boxen löscht
+```bash
+make boxes-clean
+```
+`make distclean` löscht dazu `staging` (wie
+`make staging-clean boxes-clean clean`).
+
+Ein Baum aus der Zeit davor wird einmal umgestellt:
+```bash
+make old-layout-clean
+```
+```bash
+make bootstrap
+```

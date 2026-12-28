@@ -1,10 +1,16 @@
 #!/bin/bash
 
 PKGCONFDIR=$(dirname $0)
-DEFAULT_PKG_CONFIG_LIBDIR=${PKGCONFDIR}/../../root/usr/lib/pkgconfig
-DEFAULT_PKG_CONFIG_SYSROOT_DIR=${PKGCONFDIR}/../../root
-DEFAULT_PKG_CONFIG_SYSTEM_INCLUDE_PATH=${PKGCONFDIR}/../../root/usr/include
-DEFAULT_PKG_CONFIG_SYSTEM_LIBRARY_PATH=${PKGCONFDIR}/../../root/usr/lib
+
+# the TARGET_DIR of the box HOST_DIR is for (host-boxmodel.sh), unless the
+# caller sets PKG_CONFIG_SYSROOT_DIR
+TARGET_DIR=${PKG_CONFIG_SYSROOT_DIR:-$(cat ${PKGCONFDIR}/../.target-dir 2>/dev/null)}
+TARGET_DIR=${TARGET_DIR:-${PKGCONFDIR}/../../root}
+
+DEFAULT_PKG_CONFIG_LIBDIR=${TARGET_DIR}/usr/lib/pkgconfig
+DEFAULT_PKG_CONFIG_SYSROOT_DIR=${TARGET_DIR}
+DEFAULT_PKG_CONFIG_SYSTEM_INCLUDE_PATH=${TARGET_DIR}/usr/include
+DEFAULT_PKG_CONFIG_SYSTEM_LIBRARY_PATH=${TARGET_DIR}/usr/lib
 
 if [ "${VERBOSE}" == "1" ]; then
 	set -x

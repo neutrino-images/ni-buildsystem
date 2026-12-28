@@ -86,11 +86,22 @@ endif
 
 BASE_DIR     := $(CURDIR)
 DL_DIR        = $(BASE_DIR)/download
-BUILD_DIR     = $(BASE_DIR)/.build
-DEPS_DIR      = $(BASE_DIR)/.deps
 
-# which files each package installed into TARGET_DIR (pkg-files.sh)
-TARGET_FILES_LIST_DIR = $(BASE_DIR)/.files-list
+# Each box has its own build directory (by the toolchain, then the box),
+# stamps, file lists and TARGET_DIR (make/environment-target.mk); 'make
+# clean' removes only those of BOXMODEL, and building for another box
+# needs no 'make clean' before. HOST_DIR is shared: what target packages
+# put there follows the box built (host-boxmodel.sh,
+# make/buildsystem-bootstrap.mk).
+BUILD_BASE    = $(BASE_DIR)/.build
+BUILD_DIR     = $(BUILD_BASE)/$(notdir $(CROSS_DIR))/$(BOXMODEL)
+DEPS_BASE     = $(BASE_DIR)/.deps
+DEPS_DIR      = $(DEPS_BASE)/$(BOXMODEL)
+
+# which files each package installed into TARGET_DIR (pkg-files.sh), and
+# into HOST_DIR
+FILES_LIST_BASE = $(BASE_DIR)/.files-list
+FILES_LIST_DIR = $(FILES_LIST_BASE)/$(BOXMODEL)
 LOG_DIR       = $(BASE_DIR)/.log
 D             = $(DEPS_DIR)
 SOURCE_DIR   ?= $(BASE_DIR)/source

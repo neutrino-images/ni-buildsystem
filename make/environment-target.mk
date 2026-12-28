@@ -83,7 +83,9 @@ dir_VARIABLES = prefix \
 
 # -----------------------------------------------------------------------------
 
-TARGET_DIR ?= $(BASE_DIR)/root
+# one for each box (make/environment-build.mk)
+TARGET_BASE = $(BASE_DIR)/root
+TARGET_DIR ?= $(TARGET_BASE)/$(BOXMODEL)
 
 # auto-set TARGET_ directories
 $(foreach dir,$(dir_VARIABLES),$(eval TARGET_$(dir) = $(TARGET_DIR)$($(dir))))

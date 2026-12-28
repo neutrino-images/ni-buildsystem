@@ -60,11 +60,11 @@ data_provides()
 owner()
 {
 	local l
-	for l in "$listdir"/*.list; do
-		[ -e "$l" ] && [ "$l" != "$listdir/$self.list" ] || continue
+	for l in "$listdir"/*.target-list; do
+		[ -e "$l" ] && [ "$l" != "$listdir/$self.target-list" ] || continue
 		if grep -qxF -e "/lib/$1" -e "/usr/lib/$1" "$l"; then
 			l=${l##*/}
-			echo "${l%.list}"
+			echo "${l%.target-list}"
 			return
 		fi
 	done

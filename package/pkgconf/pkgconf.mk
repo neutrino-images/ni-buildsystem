@@ -11,6 +11,8 @@ PKGCONF_SITE = https://distfiles.ariadne.space/pkgconf
 
 # -----------------------------------------------------------------------------
 
+# pkg-config for the box: it looks into the TARGET_DIR of the box HOST_DIR
+# is for (host-boxmodel.sh writes it to $(HOST_DIR)/.target-dir)
 HOST_PKG_CONFIG_BINARY = $(HOST_DIR)/bin/pkg-config
 
 define HOST_PKGCONF_INSTALL_PKG_CONFIG

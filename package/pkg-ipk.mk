@@ -5,7 +5,7 @@
 # 'make <pkg>-ipk' builds <pkg> and packs it as an add-on for opkg, for the
 # image built before in this tree ('make image' or 'make rootfs'). What goes
 # in are the files <pkg> installed into TARGET_DIR, as recorded in its list
-# (pkg-files.sh, TARGET_FILES_LIST_DIR), but what the root filesystem leaves
+# (pkg-files.sh, FILES_LIST_DIR), but what the root filesystem leaves
 # out too (headers, static and libtool libraries, pkgconfig, ...).
 #
 # The libraries its ELF files need come from the image (ni-image, see
@@ -126,11 +126,11 @@ define ipk-package # (pkg)
 		{ echo "cannot tell the gcc and C library version of $(TARGET_CC)"; false; }
 	rm -rf $(IPK_BUILD_DIR)/$(1)
 	$(INSTALL) -d $(IPK_BUILD_DIR)/$(1)/CONTROL $(IPK_BUILD_DIR)/$(1)/data
-	@$(if $($(call UPPERCASE,$(1))_IPK_FILES),,test -f $(TARGET_FILES_LIST_DIR)/$(1).list || \
+	@$(if $($(call UPPERCASE,$(1))_IPK_FILES),,test -f $(FILES_LIST_DIR)/$(1).target-list || \
 		{ echo "$(1) has no file list; build it again: make $(1)-clean $(1)"; false; })
 	$(if $($(call UPPERCASE,$(1))_IPK_FILES),\
 		for f in $($(call UPPERCASE,$(1))_IPK_FILES); do echo $$f; done,\
-		{ grep -vE '$(subst $(space),|,$(strip $(IPK_FILES_EXCLUDE)))' $(TARGET_FILES_LIST_DIR)/$(1).list || true; }) \
+		{ grep -vE '$(subst $(space),|,$(strip $(IPK_FILES_EXCLUDE)))' $(FILES_LIST_DIR)/$(1).target-list || true; }) \
 		> $(IPK_BUILD_DIR)/$(1)/files
 	@test -s $(IPK_BUILD_DIR)/$(1)/files || { echo "$(1) has no files to pack"; false; }
 	$(CD) $(TARGET_DIR); \
@@ -154,7 +154,7 @@ define ipk-package # (pkg)
 		> $(IPK_BUILD_DIR)/$(1)/image-provides
 	$(SUPPORT_DIR)/scripts/ipk-libs.sh $(TARGET_READELF) $(TARGET_DIR) \
 		$(IPK_BUILD_DIR)/$(1)/data $(IPK_BUILD_DIR)/$(1)/image-provides \
-		$(TARGET_FILES_LIST_DIR) $(1) "$($(call UPPERCASE,$(1))_IPK_DLOPEN)" \
+		$(FILES_LIST_DIR) $(1) "$($(call UPPERCASE,$(1))_IPK_DLOPEN)" \
 		> $(IPK_BUILD_DIR)/$(1)/libs
 	sed -n 's/^depends //p' $(IPK_BUILD_DIR)/$(1)/libs > $(IPK_BUILD_DIR)/$(1)/depends
 	for p in $$(sed -n 's/^ipk //p' $(IPK_BUILD_DIR)/$(1)/libs); do \
