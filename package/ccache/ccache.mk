@@ -16,6 +16,16 @@ export CCACHE_DIR
 ifneq ($(BOXTYPE),coolstream)
 CCACHE_MAXSIZE ?= 25G
 export CCACHE_MAXSIZE
+
+# paths below BASE_DIR relative to the directory the compiler runs in,
+# and without that directory: the boxes of one toolchain have their own
+# build directories and TARGET_DIR in them (make/environment-target.mk),
+# so they share the hits of ccache. -g (TARGET_DEBUGGING) would hash the
+# directory otherwise; the debug info then has the directory of the box
+# that was first.
+CCACHE_BASEDIR = $(BASE_DIR)
+CCACHE_NOHASHDIR = 1
+export CCACHE_BASEDIR CCACHE_NOHASHDIR
 endif
 
 # -----------------------------------------------------------------------------

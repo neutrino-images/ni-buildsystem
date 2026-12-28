@@ -30,11 +30,13 @@ ifeq ($(MAKELEVEL),0)
   endif
 endif
 
-# pkg-config for the box in HOST_BOXMODEL_DIR (host-boxmodel.sh); as make
-# reads the makefiles, at every level (make images builds box after box)
+# pkg-config for the box in HOST_BOXMODEL_DIR, and the link TARGET_BASE/<box>
+# to TARGET_DIR (host-boxmodel.sh); as make reads the makefiles, at every
+# level (make images builds box after box)
 HOST_BOXMODEL_SETUP = $(SUPPORT_DIR)/scripts/host-boxmodel.sh setup \
 	$(HOST_DIR) $(FILES_LIST_BASE) $(DEPS_BASE) $(BOXMODEL) $(TARGET_DIR) \
-	$(GNU_TARGET_NAME) $(PACKAGE_DIR)/pkgconf/files/pkg-config.in
+	$(GNU_TARGET_NAME) $(PACKAGE_DIR)/pkgconf/files/pkg-config.in \
+	"$(TARGET_LINK)" $(patsubst $(BASE_DIR)/%,../%,$(TARGET_DIR))
 
 ifneq ($(MAKECMDGOALS),old-layout-clean)
   HOST_BOXMODEL_SETUP_DONE := $(shell $(HOST_BOXMODEL_SETUP))

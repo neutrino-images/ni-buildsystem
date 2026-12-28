@@ -1,12 +1,13 @@
 #!/bin/bash
 #
-# host-boxmodel.sh setup HOST_DIR FILES_LIST_BASE DEPS_BASE BOXMODEL TARGET_DIR TRIPLET TEMPLATE
+# host-boxmodel.sh setup HOST_DIR FILES_LIST_BASE DEPS_BASE BOXMODEL TARGET_DIR TRIPLET TEMPLATE [LINK REL]
 #
 # HOST_DIR is shared by all boxes; what of it is for one box is in
 # HOST_DIR/boxmodels/<box> (HOST_BOXMODEL_DIR, in front of HOST_DIR in
 # PATH): pkg-config for its TARGET_DIR, the config scripts of its target
 # packages, Qt's host tools. setup makes pkg-config there of TEMPLATE
-# (package/pkgconf/files/pkg-config.in), as <TRIPLET>-pkg-config too.
+# (package/pkgconf/files/pkg-config.in), as <TRIPLET>-pkg-config too,
+# and LINK (TARGET_BASE/<box>) a link REL to TARGET_DIR.
 #
 # A tree where these were in HOST_DIR itself and HOST_DIR/.boxmodel told
 # the box they were for is moved over once: the config scripts and Qt's
@@ -108,6 +109,23 @@ case "$mode" in
 			chmod 755 "$bin/.pkg-config.new" && mv -f "$bin/.pkg-config.new" "$bin/pkg-config" || exit 1
 		fi
 		[ "$(readlink "$bin/$triplet-pkg-config")" = pkg-config ] || ln -sfn pkg-config "$bin/$triplet-pkg-config"
+		# TARGET_DIR is in the build directory of the box, TARGET_BASE/<box>
+		# a link to it; before, TARGET_DIR was TARGET_BASE/<box> itself:
+		# moved over, with its stamps and file lists it stays as it is
+		link=$9
+		rel=${10}
+		if [ -n "$link" ]; then
+			if [ -d "$link" ] && [ ! -L "$link" ]; then
+				if [ -e "$target" ]; then
+					echo "host-boxmodel.sh: both $link and $target are there; 'make clean' for $box" >&2
+				else
+					mkdir -p "${target%/*}" && mv "$link" "$target" || exit 1
+				fi
+			fi
+			if [ ! -e "$link" ] || [ -L "$link" ]; then
+				[ "$(readlink "$link")" = "$rel" ] || { mkdir -p "${link%/*}" && ln -sfn "$rel" "$link"; } || exit 1
+			fi
+		fi
 	;;
 	*)
 		echo "host-boxmodel.sh: unknown mode '$mode'" >&2

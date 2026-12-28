@@ -83,9 +83,13 @@ dir_VARIABLES = prefix \
 
 # -----------------------------------------------------------------------------
 
-# one for each box (make/environment-build.mk)
+# one for each box, in its build directory (make/environment-build.mk):
+# relative to the build directory of a package (CCACHE_BASEDIR) the
+# compiler sees the same paths for every box, so the boxes of a toolchain
+# share the hits of ccache. TARGET_BASE/<box> is a link to it.
 TARGET_BASE = $(BASE_DIR)/root
-TARGET_DIR ?= $(TARGET_BASE)/$(BOXMODEL)
+TARGET_DIR ?= $(BUILD_DIR)/root
+TARGET_LINK = $(if $(filter $(BASE_DIR)/%,$(TARGET_DIR)),$(TARGET_BASE)/$(BOXMODEL))
 
 # auto-set TARGET_ directories
 $(foreach dir,$(dir_VARIABLES),$(eval TARGET_$(dir) = $(TARGET_DIR)$($(dir))))

@@ -95,8 +95,9 @@ make update
 make clean
 ```
 
-Jede Box hat ihre eigenen Verzeichnisse: `root/<BOXMODEL>`,
-`.build/<Toolchain>/<BOXMODEL>`, `.deps/<BOXMODEL>`,
+Jede Box hat ihre eigenen Verzeichnisse: `.build/<Toolchain>/<BOXMODEL>`
+(darin das Root-Dateisystem `root`, `root/<BOXMODEL>` ist ein Link darauf;
+so teilen sich die Boxen einer Toolchain die Treffer von ccache), `.deps/<BOXMODEL>`,
 `.files-list/<BOXMODEL>` und `host/boxmodels/<BOXMODEL>` (pkg-config,
 Config-Skripte und Qt-Host-Tools der Box). `make clean` räumt nur die der eingestellten Box
 auf; zum Wechsel auf eine andere Box ist kein `make clean` nötig.
