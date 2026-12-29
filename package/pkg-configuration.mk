@@ -96,10 +96,16 @@ NI_OPKG_GROUP = $(strip \
 	$(if $(filter $(BOXSERIES),$(NI_OPKG_GROUP_V3D)),v3d) \
 	$(if $(filter $(BOXSERIES),$(NI_OPKG_GROUP_MALI)),mali))
 
-# opkg: the add-ons all armboxes share, whatever their GL driver (the WPE
-# browser, whose backend chooses the driver at run time): packed once, in
-# a feed of their own, which every armbox image looks in
-NI_OPKG_COMMON = $(if $(filter $(BOXTYPE),armbox),armbox)
+# opkg: the BOXTYPEs whose boxes share add-ons that are the same on all of
+# them, whatever their GL driver (the WPE browser, whose backend chooses
+# the driver at run time): packed once, in a feed of their own named after
+# the BOXTYPE, which every image of the BOXTYPE looks in; as the feed is one
+# of the ABI level too (<abi>/<BOXTYPE>), boxes of a BOXTYPE with another C
+# library get one of their own
+NI_OPKG_GROUP_BOXTYPES = armbox
+
+# the feed of all boxes of the BOXTYPE, empty where there is none
+NI_OPKG_GROUP_BOXTYPE = $(if $(filter $(BOXTYPE),$(NI_OPKG_GROUP_BOXTYPES)),$(BOXTYPE))
 
 # opkg: the feeds of the .ipk, laid out as in STAGING_DIR: pkg-addons for
 # the add-ons, pkg-image for the packages of the image; the image looks in

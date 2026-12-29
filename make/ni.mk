@@ -173,11 +173,11 @@ nightly-distribute:
 	$(MAKE) boxes-clean
 
 # what goes to the server: of all boxes, or with DISTRIBUTE_BOX=y of
-# BOXMODEL only, its list and its feeds (the box, its group, all armboxes)
+# BOXMODEL only, its list and its feeds (the box, its group, its BOXTYPE)
 ifeq ($(DISTRIBUTE_BOX),y)
 DISTRIBUTE_LISTS = $(IMAGE_DIR)/$(IMAGE_MD5FILE)
 DISTRIBUTE_FEEDS = $(foreach d,$(ADDONS_DIR) $(PACKAGES_DIR),\
-	$(foreach a,$(BOXMODEL) $(NI_OPKG_GROUP) $(NI_OPKG_COMMON),$(d)/$(IPK_ABI)/$(a)))
+	$(foreach a,$(BOXMODEL) $(NI_OPKG_GROUP) $(NI_OPKG_GROUP_BOXTYPE),$(d)/$(IPK_ABI)/$(a)))
 else
 DISTRIBUTE_LISTS = $(IMAGE_DIR)/*.txt
 DISTRIBUTE_FEEDS = $(ADDONS_DIR) $(PACKAGES_DIR)

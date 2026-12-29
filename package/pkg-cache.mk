@@ -308,7 +308,7 @@ endef
 define PKG_CACHE_IPK
 	$(Q)if grep -vsE '$(subst $(space),|,$(strip $(IPK_FILES_EXCLUDE)))' $(FILES_LIST_DIR)/$(pkgname).target-list | grep -q .; then \
 		$(MAKE) $(pkgname)-ipk-pack IPK_MODE=package IPK_FEED=n IPK_RECURSE=n \
-			IPK_GROUP=$(if $(and $(filter $($(PKG)_IPK_GROUP),COMMON),$(NI_OPKG_COMMON)),common,$(if $(and $(filter $($(PKG)_IPK_GROUP),YES),$(NI_OPKG_GROUP)),y,n)) || \
+			IPK_GROUP=$(if $(and $(filter $($(PKG)_IPK_GROUP),BOXTYPE),$(NI_OPKG_GROUP_BOXTYPE)),boxtype,$(if $(and $(filter $($(PKG)_IPK_GROUP),YES),$(NI_OPKG_GROUP)),y,n)) || \
 		{ $(call WARNING,"$(pkgname) is not packed as .ipk; see above"); exit 1; }; \
 	else \
 		$(call MESSAGE,"$(pkgname) has nothing for the box$(comma) no .ipk"); \

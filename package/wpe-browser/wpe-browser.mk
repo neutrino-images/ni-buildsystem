@@ -83,9 +83,9 @@ wpe-browser: | $(TARGET_DIR)
 # 'make wpe-browser-ipk': the browser as add-on for opkg (package/pkg-ipk.mk),
 # for images without it (BS_PACKAGES_SKIP); WPE WebKit and what else the
 # image lacks come as add-ons of their own, from the packages that installed
-# them. Packed once for all armboxes (NI_OPKG_COMMON): the backend chooses
+# them. Packed once for all armboxes (NI_OPKG_GROUP_BOXTYPE): the backend chooses
 # the GL driver at run time, nothing is built against one.
-WPE_BROWSER_IPK_GROUP = COMMON
+WPE_BROWSER_IPK_GROUP = BOXTYPE
 
 # libwpe opens the backend with dlopen() (wpe_loader_init); not the sonames
 # libepoxy opens (libEGL.so.1, libGLESv2.so.2): links to the box's driver,

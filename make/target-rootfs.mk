@@ -148,9 +148,9 @@ $(ROOTFS_DIR): | $(TARGET_DIR)
 # TARGET_DIR has but the root filesystem not is listed in
 # $(ROOTFS_IPK_MISSING).
 
-# the feeds of the box, its group and all armboxes, as on the box
+# the feeds of the box, its group and its BOXTYPE, as on the box
 # (package/opkg/opkg.mk)
-ROOTFS_IPK_ARCHS = $(BOXMODEL) $(NI_OPKG_GROUP) $(NI_OPKG_COMMON)
+ROOTFS_IPK_ARCHS = $(BOXMODEL) $(NI_OPKG_GROUP) $(NI_OPKG_GROUP_BOXTYPE)
 # what changes with each image, which base-files leaves out
 # (package/base-files/base-files.mk): copied from TARGET_DIR
 ROOTFS_IPK_COPY = /.version $(sysconfdir)/image-version $(sysconfdir)/issue
@@ -176,12 +176,12 @@ rootfs-ipk: target-finish host-opkg host-kmod host-fakeroot
 	done
 	$(MAKE) ipk-feed IPK_MODE=package IPK_GROUP=n
 	$(if $(NI_OPKG_GROUP),$(MAKE) ipk-feed IPK_MODE=package IPK_GROUP=y)
-	$(if $(NI_OPKG_COMMON),$(MAKE) ipk-feed IPK_MODE=package IPK_GROUP=common)
+	$(if $(NI_OPKG_GROUP_BOXTYPE),$(MAKE) ipk-feed IPK_MODE=package IPK_GROUP=boxtype)
 	{ \
 		echo "dest root /"; \
 		echo "arch all 1"; \
 		echo "arch noarch 1"; \
-		$(if $(NI_OPKG_COMMON),echo "arch $(NI_OPKG_COMMON) 3";) \
+		$(if $(NI_OPKG_GROUP_BOXTYPE),echo "arch $(NI_OPKG_GROUP_BOXTYPE) 3";) \
 		$(if $(NI_OPKG_GROUP),echo "arch $(NI_OPKG_GROUP) 5";) \
 		echo "arch $(BOXMODEL) 10"; \
 		echo "option status_file $(ROOTFS_IPK_STATE_DIR)/status"; \
@@ -288,7 +288,7 @@ ifneq ($(BS_PACKAGE_OPKG_FEED_URL),)
 		{ \
 			echo "src/gz ni-addons $(BS_PACKAGE_OPKG_FEED_URL)/$(notdir $(ADDONS_DIR))/$(IPK_ABI)/$(BOXMODEL)"; \
 			$(if $(NI_OPKG_GROUP),echo "src/gz ni-addons-$(NI_OPKG_GROUP) $(BS_PACKAGE_OPKG_FEED_URL)/$(notdir $(ADDONS_DIR))/$(IPK_ABI)/$(NI_OPKG_GROUP)";) \
-			$(if $(NI_OPKG_COMMON),echo "src/gz ni-addons-$(NI_OPKG_COMMON) $(BS_PACKAGE_OPKG_FEED_URL)/$(notdir $(ADDONS_DIR))/$(IPK_ABI)/$(NI_OPKG_COMMON)";) \
+			$(if $(NI_OPKG_GROUP_BOXTYPE),echo "src/gz ni-addons-$(NI_OPKG_GROUP_BOXTYPE) $(BS_PACKAGE_OPKG_FEED_URL)/$(notdir $(ADDONS_DIR))/$(IPK_ABI)/$(NI_OPKG_GROUP_BOXTYPE)";) \
 		} > $(ROOTFS_DIR)$(sysconfdir)/opkg/ni-addons.conf; \
 	fi
 endif

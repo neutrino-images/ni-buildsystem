@@ -32,8 +32,9 @@
 #   <PKG>_IPK_GROUP        YES: pack it, and the packages it needs, for the
 #                          group of boxes this one is in (NI_OPKG_GROUP in
 #                          package/pkg-configuration.mk), not for this box;
-#                          COMMON: for all boxes of its type (NI_OPKG_COMMON,
-#                          the armboxes), for what is tied to no GL driver
+#                          BOXTYPE: for all boxes of its BOXTYPE
+#                          (NI_OPKG_GROUP_BOXTYPE), for what is tied to no
+#                          GL driver
 #   <PKG>_IPK_FILES        the files and directories of TARGET_DIR to pack,
 #                          instead of those from the list
 #   <PKG>_IPK_DLOPEN       sonames the files open with dlopen(): dealt with
@@ -79,10 +80,10 @@
 # package and those it needed; IPK_FEED=n leaves it out.
 #
 # Packages for a group of boxes (<PKG>_IPK_GROUP, or IPK_GROUP=y on the
-# command line; IPK_GROUP=common for all armboxes) have the group as
-# Architecture and go to its feed. As add-ons, their dependencies are those
-# of the image of the box they are built on, so all boxes of the group need
-# the same libraries in the image. Where a box has one of the libraries in
+# command line; IPK_GROUP=boxtype for all boxes of the BOXTYPE) have the
+# group as Architecture and go to its feed. As add-ons, their dependencies
+# are those of the image of the box they are built on, so all boxes of the
+# group need the same libraries in the image. Where a box has one of the libraries in
 # its image that another add-on of the group brings, opkg takes the one of
 # the image (ni-image provides it).
 #
@@ -120,17 +121,16 @@ IPK_RECURSE ?= y
 # the PATH it was started with, not the one of the makefiles)
 IPK_ABI = $(call lazy-once,IPK_ABI,$$(shell PATH='$(PATH)' $(SUPPORT_DIR)/scripts/ipk-abi.sh $(TARGET_CC)))
 
-# packing for the group of the box (y) or for all boxes of its type
-# (common): on the command line, or when one of the goals is the .ipk of a
+# packing for the group of the box (y) or for all boxes of its BOXTYPE
+# (boxtype): on the command line, or when one of the goals is the .ipk of a
 # package for them; the packages it needs get it from the environment
 ipk-goal-groups = $(strip $(foreach goal,$(filter %-ipk %-ipk-pack,$(MAKECMDGOALS)),\
 	$($(call UPPERCASE,$(patsubst %-ipk,%,$(goal:%-ipk-pack=%)))_IPK_GROUP)))
-IPK_GROUP ?= $(if $(filter COMMON,$(ipk-goal-groups)),common,$(if $(filter YES,$(ipk-goal-groups)),y,n))
+IPK_GROUP ?= $(if $(filter BOXTYPE,$(ipk-goal-groups)),boxtype,$(if $(filter YES,$(ipk-goal-groups)),y,n))
 export IPK_GROUP
 
-# the Architecture of the .ipk: the box model, its group, or the one of
-# all boxes of its type
-IPK_ARCH = $(if $(filter common,$(IPK_GROUP)),$(NI_OPKG_COMMON),$(if $(filter y,$(IPK_GROUP)),$(NI_OPKG_GROUP),$(BOXMODEL)))
+# the Architecture of the .ipk: the box model, its group, or its BOXTYPE
+IPK_ARCH = $(if $(filter boxtype,$(IPK_GROUP)),$(NI_OPKG_GROUP_BOXTYPE),$(if $(filter y,$(IPK_GROUP)),$(NI_OPKG_GROUP),$(BOXMODEL)))
 
 # the .ipk go to the directory of the box or group for the ABI level, laid
 # out as a feed on the server: $(ADDONS_DIR) is what goes there
@@ -211,7 +211,7 @@ define ipk-package # (pkg)
 	@$(call MESSAGE,"Packing $(1) as .ipk for $(IPK_ARCH)$(if $(filter $(IPK_MODE),package), (every package))")
 	@case "$(1)" in host-*) echo "$(1) is built for the host, not for the box"; false;; esac
 	@test -n "$(IPK_ARCH)" || \
-		{ echo "$(BOXMODEL) is in no group of boxes for .ipk (NI_OPKG_GROUP, NI_OPKG_COMMON)"; false; }
+		{ echo "$(BOXMODEL) is in no group of boxes for .ipk (NI_OPKG_GROUP, NI_OPKG_GROUP_BOXTYPE)"; false; }
 	@test $(IPK_MODE) = package || grep -qx 'Package: ni-image' $(ROOTFS_OPKG_STATUS) 2>/dev/null || \
 		{ echo "$(ROOTFS_OPKG_STATUS) has no ni-image; build the image first"; false; }
 	@test -n "$(IPK_ABI)" || \
@@ -368,10 +368,10 @@ endif
 # 'make ipk-feed': the opkg feed of the box for the ABI level in
 # $(IPK_DIR), where the packages are packed to: only the newest .ipk of each
 # stays, and the index is written; 'make ipk-feed IPK_GROUP=y' the one of
-# its group, IPK_GROUP=common the one of all armboxes
+# its group, IPK_GROUP=boxtype the one of all boxes of the BOXTYPE
 ipk-feed:
 	@test -n "$(IPK_ARCH)" || \
-		{ echo "$(BOXMODEL) is in no group of boxes for .ipk (NI_OPKG_GROUP, NI_OPKG_COMMON)"; false; }
+		{ echo "$(BOXMODEL) is in no group of boxes for .ipk (NI_OPKG_GROUP, NI_OPKG_GROUP_BOXTYPE)"; false; }
 	$(SUPPORT_DIR)/scripts/ipk-feed.sh $(IPK_DIR) $(IPK_ARCH)
 	@$(call MESSAGE,"Feed $(IPK_SUBDIR): $$(grep -c '^Package: ' $(IPK_DIR)/Packages) packages")
 

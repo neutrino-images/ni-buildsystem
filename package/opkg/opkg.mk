@@ -30,7 +30,7 @@ define OPKG_INSTALL_CONF
 		echo "dest root /"; \
 		echo "arch all 1"; \
 		echo "arch noarch 1"; \
-		$(if $(NI_OPKG_COMMON),echo "arch $(NI_OPKG_COMMON) 3";) \
+		$(if $(NI_OPKG_GROUP_BOXTYPE),echo "arch $(NI_OPKG_GROUP_BOXTYPE) 3";) \
 		$(if $(NI_OPKG_GROUP),echo "arch $(NI_OPKG_GROUP) 5";) \
 		echo "arch $(BOXMODEL) 10"; \
 	} > $(TARGET_sysconfdir)/opkg/opkg.conf
