@@ -22,7 +22,7 @@ NEON_CONF_OPTS = \
 	--with-libxml2=yes
 
 NEON_CONF_ENV= \
-	ac_cv_prog_XML2_CONFIG=$(TARGET_DIR)/usr/bin/xml2-config
+	ac_cv_prog_XML2_CONFIG=$(HOST_BOXMODEL_DIR)/bin/xml2-config
 
 neon: | $(TARGET_DIR)
 	$(call autotools-package)
