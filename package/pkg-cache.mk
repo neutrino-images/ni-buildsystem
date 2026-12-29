@@ -17,7 +17,8 @@
 #     NEUTRINO_INST_DIR, which neutrino-updates passes on), and BS_*,
 #     BOXMODEL and DEBUG from the environment
 #   - what of the buildsystem a package is built with: the flags, the
-#     toolchain (package/crosstool-ng, the ABI level of gcc and the C
+#     toolchain (crosstool-ng.mk, its files and patches, not crosstools.mk;
+#     the ABI level of gcc and the C
 #     library), the paths, the box, the default options of configure, cmake
 #     and the others (PKG_CACHE_BUILD_VARIABLES, with their values), and the
 #     scripts that install (PKG_CACHE_INFRA); not the makefiles of the
@@ -77,7 +78,9 @@ PKG_CACHE_WORK_DIR = $(BUILD_DIR)/.pkg-cache
 
 # what goes into every fingerprint
 PKG_CACHE_INFRA = \
-	package/crosstool-ng \
+	package/crosstool-ng/crosstool-ng.mk \
+	package/crosstool-ng/files \
+	package/crosstool-ng/patches \
 	support/gnuconfig \
 	support/scripts/pyinstaller.py \
 	support/scripts/target-remove.sh \
