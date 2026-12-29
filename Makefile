@@ -259,17 +259,17 @@ export SOURCE_DATE_EPOCH ?= $(BS_VERSION_GIT_EPOCH)
 
 include $(sort $(wildcard package/*/*.mk))
 
-# Rebuild a package if its makefile (version, options, hooks, ...) changed
-# after the package's stamp in $(DEPS_DIR) or $(HOST_DEPS_DIR) was written.
+# The <PKG>_DEPENDENCIES of a package are order-only prerequisites of its
+# target, so make has made them before the package's recipe runs, in the
+# same make; not those only for building (PKG_CACHE_BUILD_ONLY): PREPARE
+# makes them when the package is built, and one from the cache needs none.
 # Only packages whose target <pkg> or host-<pkg> is defined in
-# package/<pkg>/*.mk or package/<group>/<pkg>/*.mk are covered; packages
-# depending on it are not rebuilt.
-# The package's <PKG>_DEPENDENCIES are added as order-only prerequisites,
-# so make also checks them, e.g. host-libffi when building host-python3;
-# not those only for building (PKG_CACHE_BUILD_ONLY): PREPARE makes them
-# when the package is built, and one from the cache needs none.
+# package/<pkg>/*.mk or package/<group>/<pkg>/*.mk are covered.
+# With BS_REBUILD_ON_MK_CHANGE, a package is also rebuilt if its makefile
+# (version, options, hooks, ...) changed after the package's stamp in
+# $(DEPS_DIR) or $(HOST_DEPS_DIR) was written; packages depending on it are
+# not rebuilt.
 BS_REBUILD_ON_MK_CHANGE ?= y
-ifeq ($(BS_REBUILD_ON_MK_CHANGE),y)
 # value of $(1) if it is defined; no warning with --warn-undefined-variables
 pkg-mk-dependencies = $(if $(filter-out $(origin $(1)),undefined),$($(1)))
 PKG_MK_PREREQUISITES := $(shell grep -H -o -E '^(host-)?[a-z0-9][a-z0-9._+-]*:' package/*/*.mk package/*/*/*.mk 2>/dev/null | \
@@ -277,13 +277,10 @@ PKG_MK_PREREQUISITES := $(shell grep -H -o -E '^(host-)?[a-z0-9][a-z0-9._+-]*:' 
 $(foreach p,$(PKG_MK_PREREQUISITES),\
 	$(eval PKG_MK_DEPENDENCIES_$(word 1,$(subst |, ,$(p))) := \
 		$(filter-out $(PKG_CACHE_BUILD_ONLY),$(call pkg-mk-dependencies,$(call UPPERCASE,$(word 1,$(subst |, ,$(p))))_DEPENDENCIES)))\
-	$(eval $(word 1,$(subst |, ,$(p))): $(word 2,$(subst |, ,$(p))) | $$(PKG_MK_DEPENDENCIES_$(word 1,$(subst |, ,$(p))))))
+	$(eval $(word 1,$(subst |, ,$(p))): $(if $(filter $(BS_REBUILD_ON_MK_CHANGE),y),$(word 2,$(subst |, ,$(p)))) | $$(PKG_MK_DEPENDENCIES_$(word 1,$(subst |, ,$(p))))))
 # what of <PKG>_DEPENDENCIES (1) the recipe of the package still has to
 # make: these are made before it already
 pkg-recipe-dependencies = $(filter-out $(call pkg-mk-dependencies,PKG_MK_DEPENDENCIES_$(pkgname)),$(1))
-else
-pkg-recipe-dependencies = $(1)
-endif
 
 include make/ni.mk
 
