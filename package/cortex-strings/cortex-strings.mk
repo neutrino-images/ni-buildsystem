@@ -15,11 +15,12 @@
 # Optimized Routines, which are no drop-in replacement (other build system,
 # other symbol names). This version builds with the options below.
 
+# git.linaro.org/toolchain/cortex-strings.git is not always there (error
+# 504); this commit as an archive on our server ('git archive')
 CORTEX_STRINGS_VERSION = 499d1a6
-CORTEX_STRINGS_DIR = cortex-strings.git
-CORTEX_STRINGS_SOURCE = cortex-strings.git
-CORTEX_STRINGS_SITE = https://git.linaro.org/toolchain
-CORTEX_STRINGS_SITE_METHOD = git
+CORTEX_STRINGS_DIR = cortex-strings-$(CORTEX_STRINGS_VERSION)
+CORTEX_STRINGS_SOURCE = cortex-strings-$(CORTEX_STRINGS_VERSION).tar.bz2
+CORTEX_STRINGS_SITE = $(NI_SERVER)/archives
 
 # own flags instead of TARGET_*FLAGS, as TARGET_LDFLAGS contains
 # -lcortex-strings, i.e. the library to be built here
