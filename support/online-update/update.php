@@ -59,24 +59,6 @@ if ($revision == 1) // libstb-hal
 		$boxseries = "hd5x";
 		$boxmodel = "protek4k";
 	}
-	elseif ($boxname == "os mini 4k")
-	{
-		$boxtype_sc = "arm";
-		$boxseries = "edision4k";
-		$boxmodel = "osmini4k";
-	}
-	elseif ($boxname == "os mio 4k")
-	{
-		$boxtype_sc = "arm";
-		$boxseries = "edision4k";
-		$boxmodel = "osmio4k";
-	}
-	elseif ($boxname == "os mio+ 4k")
-	{
-		$boxtype_sc = "arm";
-		$boxseries = "edision4k";
-		$boxmodel = "osmio4kplus";
-	}
 	elseif ($boxname == "hd60")
 	{
 		$boxtype_sc = "arm";
@@ -100,6 +82,24 @@ if ($revision == 1) // libstb-hal
 		$boxtype_sc = "arm";
 		$boxseries = "hd6x";
 		$boxmodel = "multiboxse";
+	}
+	elseif ($boxname == "os mini 4k")
+	{
+		$boxtype_sc = "arm";
+		$boxseries = "edision4k";
+		$boxmodel = "osmini4k";
+	}
+	elseif ($boxname == "os mio 4k")
+	{
+		$boxtype_sc = "arm";
+		$boxseries = "edision4k";
+		$boxmodel = "osmio4k";
+	}
+	elseif ($boxname == "os mio+ 4k")
+	{
+		$boxtype_sc = "arm";
+		$boxseries = "edision4k";
+		$boxmodel = "osmio4kplus";
 	}
 	elseif ($boxname == "solo4k" || $boxname == "duo4k" || $boxname == "duo4kse" || $boxname == "ultimo4k" || $boxname == "zero4k" || $boxname == "uno4k" || $boxname == "uno4kse")
 	{

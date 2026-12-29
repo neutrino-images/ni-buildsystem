@@ -54,7 +54,7 @@ IMAGE_PACKAGES += wpa_supplicant
 IMAGE_PACKAGES += wget
 IMAGE_PACKAGES += streamripper
 IMAGE_PACKAGES += lua-cjson
-ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd2 hd5x hd6x vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse edision4k vuduo))
+ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd2 hd5x hd6x edision4k vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse vuduo))
 IMAGE_PACKAGES += channellogos
 IMAGE_PACKAGES += fart
 IMAGE_PACKAGES += sl
@@ -75,7 +75,7 @@ IMAGE_PACKAGES += mc
 IMAGE_PACKAGES += dvbsnoop
 IMAGE_PACKAGES += dvb-apps
   endif
-  ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd5x hd6x vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse edision4k vuduo))
+  ifeq ($(BOXSERIES),$(filter $(BOXSERIES),hd5x hd6x edision4k vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse vuduo))
 IMAGE_PACKAGES += irqbalance
 IMAGE_PACKAGES += udpxy
 IMAGE_PACKAGES += evtest

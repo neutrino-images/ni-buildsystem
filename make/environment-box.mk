@@ -69,6 +69,10 @@ ifneq ($(BOXSERIES),)
     BOXTYPE = armbox
     BOXFAMILY = hi3798mv200
     BOXMODEL = hd61
+  else ifeq ($(BOXSERIES),edision4k)
+    BOXTYPE = armbox
+    BOXFAMILY = bcm72604
+    BOXMODEL = osmio4k
   else ifeq ($(BOXSERIES),vusolo4k)
     BOXTYPE = armbox
     BOXFAMILY = bcm7376
@@ -97,10 +101,6 @@ ifneq ($(BOXSERIES),)
     BOXTYPE = armbox
     BOXFAMILY = bcm7252s
     BOXMODEL = vuuno4kse
-  else ifeq ($(BOXSERIES),edision4k)
-    BOXTYPE = armbox
-    BOXFAMILY = bcm72604
-    BOXMODEL = osmio4k
   else ifeq ($(BOXSERIES),vuduo)
     BOXTYPE = mipsbox
     BOXFAMILY = bcm7335
