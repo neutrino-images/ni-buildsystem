@@ -179,6 +179,11 @@ VPATH = $(DEPS_DIR) $(HOST_DEPS_DIR)
 
 PATH := $(HOST_BOXMODEL_DIR)/bin:$(HOST_DIR)/bin:$(HOST_DIR)/sbin:$(CROSS_DIR)/bin:$(PATH)
 
+# host packages without HOST_BOXMODEL_DIR: its config scripts (freetype-config,
+# libpng-config, ncursesw6-config, xml2-config, ...) are for the box and
+# have the names of those of the host packages in HOST_DIR/bin
+host-%: PATH := $(subst $(HOST_BOXMODEL_DIR)/bin:,,$(PATH))
+
 # -----------------------------------------------------------------------------
 
 PKG_CONFIG = $(HOST_BOXMODEL_DIR)/bin/$(GNU_TARGET_NAME)-pkg-config
