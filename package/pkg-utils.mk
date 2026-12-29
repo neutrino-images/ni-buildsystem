@@ -136,7 +136,7 @@ endif
 
 ifeq ($$($(PKG)_CMAKE_BACKEND),make)
   $(PKG)_GENERATOR = "Unix Makefiles"
-  $(PKG)_GENERATOR_PROGRAM = $$(firstword $$(MAKE))
+  $(PKG)_GENERATOR_PROGRAM = $$(HOSTMAKE)
 else ifeq ($$($(PKG)_CMAKE_BACKEND),ninja)
   $(PKG)_GENERATOR = "Ninja"
   $(PKG)_GENERATOR_PROGRAM = $$(HOST_NINJA_BINARY)

@@ -21,8 +21,11 @@ endif
 BS_INIT_SYSV = y
 
 MAKE1 := $(HOSTMAKE) -j1
-override MAKE = $(HOSTMAKE) \
-	$(if $(findstring j,$(filter-out --%,$(MAKEFLAGS))),,-j$(PARALLEL_JOBS))
+# Each make of the buildsystem makes one package at a time (.NOTPARALLEL);
+# the make that builds a package runs PARALLEL_JOBS jobs, with a
+# jobserver of its own (support/scripts/submake.sh): most are started from
+# recipe lines without $(MAKE) in them, for which make gives no jobserver.
+override MAKE = $(SUPPORT_DIR)/scripts/submake.sh $(HOSTMAKE) -j$(PARALLEL_JOBS)
 
 MAKEFLAGS += --no-print-directory
 #MAKEFLAGS += --silent
