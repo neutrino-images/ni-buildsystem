@@ -127,19 +127,22 @@ endif
 
 # -----------------------------------------------------------------------------
 
+# the boxes by their kernel, the oldest first
 IMAGES_BOXMODELS =
 ifneq ($(DEBUG),yes)
-  IMAGES_BOXMODELS += nevis
+  IMAGES_BOXMODELS += nevis				# 2.6.34.13
 endif
-IMAGES_BOXMODELS += apollo kronos kronos_v2
-IMAGES_BOXMODELS += hd51 bre2ze4k h7
-IMAGES_BOXMODELS += e4hdultra protek4k
-IMAGES_BOXMODELS += hd60 hd61 multibox multiboxse
-IMAGES_BOXMODELS += osmini4k osmio4k osmio4kplus
+IMAGES_BOXMODELS += apollo kronos kronos_v2		# 3.10.93
 ifeq ($(BUILD_DAY),saturday)
-  IMAGES_BOXMODELS += vusolo4k vuduo4k vuduo4kse vuultimo4k vuzero4k vuuno4k vuuno4kse
+  IMAGES_BOXMODELS += vusolo4k vuultimo4k vuuno4k	# 3.14.28
+  IMAGES_BOXMODELS += vuzero4k vuuno4kse		# 4.1.20
+  IMAGES_BOXMODELS += vuduo4k vuduo4kse		# 4.1.45
   #IMAGES_BOXMODELS += vuduo
 endif
+IMAGES_BOXMODELS += hd60 hd61 multibox multiboxse	# 4.4.176
+IMAGES_BOXMODELS += hd51 bre2ze4k h7			# 4.10.12
+IMAGES_BOXMODELS += e4hdultra protek4k			# 4.10.12
+IMAGES_BOXMODELS += osmini4k osmio4k osmio4kplus	# 5.15.0
 
 images \
 ni-images:
