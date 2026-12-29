@@ -136,8 +136,7 @@ IMAGES_BOXMODELS += apollo kronos kronos_v2		# 3.10.93
 ifeq ($(BUILD_DAY),saturday)
   IMAGES_BOXMODELS += vusolo4k vuultimo4k vuuno4k	# 3.14.28
   IMAGES_BOXMODELS += vuzero4k vuuno4kse		# 4.1.20
-  IMAGES_BOXMODELS += vuduo4k vuduo4kse		# 4.1.45
-  #IMAGES_BOXMODELS += vuduo
+  IMAGES_BOXMODELS += vuduo4k vuduo4kse			# 4.1.45
 endif
 IMAGES_BOXMODELS += hd60 hd61 multibox multiboxse	# 4.4.176
 IMAGES_BOXMODELS += hd51 bre2ze4k h7			# 4.10.12
