@@ -57,6 +57,9 @@ NEUTRINO_PLUGINS_CONF_OPTS += \
 	--disable-rakutentv \
 	--disable-stbup
 
+# dropbox_uploader is a bash script; not where the image has no bash
+NEUTRINO_PLUGINS_CONF_OPTS += $(if $(filter $(IMAGE_PACKAGES),bash),,--disable-dropbox_uploader)
+
 ifeq ($(BOXTYPE),coolstream)
   ifeq ($(BOXSERIES),hd1)
     NEUTRINO_PLUGINS_CONF_OPTS += \
