@@ -1,6 +1,10 @@
 #!/bin/bash
 
 # makelog - Redirect make's output into logfile
+#
+# For a make for one box, it compares TARGET_DIR of that box before and
+# after (added, removed and changed files) and puts that into the
+# logfile too; not for the targets that build or remove several boxes.
 
 usage() {
 	echo "Usage: makelog <target>..."
@@ -15,36 +19,83 @@ params="$*"
 
 logdate=$(date +%Y%m%d%H%M)
 logdir=.log
-logfile=${logdir}/${logdate}_make_${params// /_}.log
+logfile=${logdir}/${logdate}_make_${params//[ \/]/_}.log
 
-logtmp=$(mktemp makelog.XXXXXX)
+tmpdir=$(mktemp -d makelog.XXXXXX)
+logtmp=$tmpdir/log
 
 # clean up at exit
-trap "rm -f $logtmp" EXIT
+trap "rm -rf $tmpdir" EXIT
 
-if test -d root; then
-	exist_root=true
-else
-	exist_root=false
+# TARGET_DIR of the box that make builds for, with the variables of the
+# command line; none for several boxes
+target_dir() {
+	local a vars=()
+	for a in "$@"; do
+		case $a in
+			images|nightlies)
+				return ;;
+			*=*)
+				vars+=("$a") ;;
+		esac
+	done
+	make -s --no-print-directory "${vars[@]}" \
+		--eval 'makelog-target-dir: ; @echo $(TARGET_DIR)' \
+		makelog-target-dir </dev/null 2>/dev/null | tail -n 1
+}
+
+# what is in TARGET_DIR: path, type, mode, link target, md5sum of files
+snapshot() {
+	local dir=$1 out=$2
+	: > $out
+	test -d "$dir" || return 0
+	(cd "$dir" && find . -printf '%p\t%y %m %l\n') | LC_ALL=C sort > $out.meta
+	(cd "$dir" && find . -type f -print0 | xargs -0 -r md5sum) | \
+		awk '{ h = $1; sub(/^[^ ]+  /, ""); print $0 "\t" h }' | LC_ALL=C sort > $out.md5
+	LC_ALL=C join -t $'\t' -a 1 -e - -o 0,1.2,2.2 $out.meta $out.md5 > $out
+}
+
+# + added, - removed, M changed (content, type, mode or link target)
+compare() {
+	LC_ALL=C join -t $'\t' -a 1 -a 2 -e @ -o 0,1.2,1.3,2.2,2.3 $1 $2 | \
+		awk -F '\t' '
+			$2 == "@" { print "+ " $1; next }
+			$4 == "@" { print "- " $1; next }
+			$2 != $4 || $3 != $5 { print "M " $1 }'
+}
+
+target=$(target_dir "$@")
+if [ -n "$target" ]; then
+	snapshot "$target" $tmpdir/before
 fi
 
-if $exist_root; then
-	pushd root
-	test -d .git || git init
-	git add .
-	git commit -a -m"- before $params"
-	popd
-fi
+set -o pipefail
+time make "$@" 2>&1 | tee $logtmp
+status=$?
+set +o pipefail
 
-time make $params 2>&1 | tee $logtmp
-
-if $exist_root; then
-	pushd root
-	git add .
-	git commit -a -m"- after $params"
-	popd
+if [ -n "$target" ]; then
+	snapshot "$target" $tmpdir/after
+	compare $tmpdir/before $tmpdir/after > $tmpdir/changes
+	n=$(wc -l < $tmpdir/changes)
+	{
+		echo
+		echo "Changes in ${target}: $n" \
+			"(+ $(grep -c '^+ ' $tmpdir/changes)," \
+			"- $(grep -c '^- ' $tmpdir/changes)," \
+			"M $(grep -c '^M ' $tmpdir/changes))"
+		cat $tmpdir/changes
+	} >> $logtmp
+	if [ $n -le 200 ]; then
+		sed -n '/^Changes in /,$p' $logtmp
+	else
+		grep '^Changes in ' $logtmp | tail -n 1
+		echo "(list in ${logfile})"
+	fi
 fi
 
 test -d ${logdir} || mkdir ${logdir}
 echo -e "\nmake $*:\n" >> ${logfile}
 cat $logtmp >> ${logfile}
+
+exit $status
