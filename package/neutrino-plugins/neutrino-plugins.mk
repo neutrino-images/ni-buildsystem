@@ -57,7 +57,9 @@ NEUTRINO_PLUGINS_CONF_OPTS += \
 	--disable-rakutentv \
 	--disable-stbup
 
-# dropbox_uploader is a bash script; not where the image has no bash
+# dropbox_uploader is a bash script; not where the image has no bash, and
+# where it has, bash first, so the .ipk depends on it
+NEUTRINO_PLUGINS_DEPENDENCIES += $(filter $(IMAGE_PACKAGES),bash)
 NEUTRINO_PLUGINS_CONF_OPTS += $(if $(filter $(IMAGE_PACKAGES),bash),,--disable-dropbox_uploader)
 
 ifeq ($(BOXTYPE),coolstream)
