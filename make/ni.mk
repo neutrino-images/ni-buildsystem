@@ -159,8 +159,16 @@ personalized-image:
 # as 'make images', but each image and its feeds go to the server
 # (DIST_DIR, PKG_FEED_DIR) as soon as the box is done; a box that fails
 # keeps what it has there, and the next one is built
+# One at a time: one started while another runs (the cronjob of the next
+# day, or one by hand) stops at once. The lock is on NIGHTLIES_LOCK while
+# make runs and goes with it, also when it is stopped; the file itself
+# stays.
+NIGHTLIES_LOCK = $(BUILD_BASE)/.nightlies.lock
+
 nightlies:
-	$(MAKE) nightly-distribute IMAGE_TYPE=2
+	@$(INSTALL) -d $(dir $(NIGHTLIES_LOCK))
+	flock -n -E 75 $(NIGHTLIES_LOCK) $(MAKE) nightly-distribute IMAGE_TYPE=2; \
+		rc=$$?; test $$rc != 75 || echo "nightlies: another one is running"; exit $$rc
 
 nightly-distribute:
 	@test "$(IMAGE_TYPE)" = 2 || { echo "use 'make nightlies'"; false; }
