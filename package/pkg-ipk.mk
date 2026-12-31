@@ -277,7 +277,7 @@ define ipk-package # (pkg)
 		> $(IPK_BUILD_DIR)/$(1)/libs
 	sed -n 's/^depends //p' $(IPK_BUILD_DIR)/$(1)/libs > $(IPK_BUILD_DIR)/$(1)/depends
 	$(if $(filter $(IPK_RECURSE),n),,for p in $$(sed -n 's/^ipk //p' $(IPK_BUILD_DIR)/$(1)/libs); do \
-		if [ "$$(cat $(IPK_BUILD_DIR)/$$p.run 2>/dev/null)" = "$(IPK_RUN)" ]; then continue; fi; \
+		if [ "$$(cat $(IPK_BUILD_DIR)/$$p.run 2>/dev/null)" = "$(IPK_RUN)-$(IPK_MODE)" ]; then continue; fi; \
 		$(MAKE) $$p-ipk IPK_FEED=n || exit 1; \
 	done)
 	$(SUPPORT_DIR)/scripts/ipk-scripts.sh $(1) $(IPK_BUILD_DIR)/$(1)/data $(IPK_BUILD_DIR)/$(1)/CONTROL \
@@ -344,7 +344,7 @@ define ipk-package # (pkg)
 				fi; \
 			done; \
 		fi
-	echo $(IPK_RUN) > $(IPK_BUILD_DIR)/$(1).run
+	echo $(IPK_RUN)-$(IPK_MODE) > $(IPK_BUILD_DIR)/$(1).run
 	@$(call MESSAGE,"$(call ipk-file-name,$(1)): $$(du -h $(call ipk-file,$(1)) | cut -f1)$(comma) \
 		$$(grep -c . $(IPK_BUILD_DIR)/$(1)/depends) dependencies$(comma) \
 		needs: $$(sed -n 's/^ipk //p' $(IPK_BUILD_DIR)/$(1)/libs | paste -sd' ' - | grep . || echo nothing)")
