@@ -6,6 +6,10 @@
 
 NEUTRINO_BIN_DEPENDENCIES = libstb-hal-clean neutrino-clean
 
+# always built: the sources of neutrino and libstb-hal are not in its
+# fingerprint, the cache would hand out the binary of older ones
+NEUTRINO_BIN_CACHE = NO
+
 define NEUTRINO_BIN_BUILD
 	$(MAKE) neutrino \
 		LIBSTB_HAL_PKG_FLAGS="$(PKG_NO_DOWNLOAD)" \
