@@ -102,16 +102,6 @@ e2-multiboot: .version | $(TARGET_DIR)
 
 # -----------------------------------------------------------------------------
 
-personalize: | $(TARGET_DIR)
-	$(call local-script,$(@F),start)
-	@LOCAL_ROOT=$(LOCAL_DIR)/root; \
-	if [ -n "$$(ls -A $$LOCAL_ROOT)" ]; then \
-		$(INSTALL_COPY) -v $$LOCAL_ROOT/* $(TARGET_DIR)/; \
-	fi
-	$(call local-script,$(@F),stop)
-
-# -----------------------------------------------------------------------------
-
 ROOTFS_BASE = $(BUILD_DIR)/rootfs
 ifeq ($(IMAGE_LAYOUT),subdirboot)
   ROOTFS_DIR = $(ROOTFS_BASE)/linuxrootfs1
@@ -121,7 +111,7 @@ endif
 
 # -----------------------------------------------------------------------------
 
-rootfs: target-finish $(ROOTFS_DIR) rootfs-cleanup rootfs-strip rootfs-opkg-status rootfs-opkg-feed
+rootfs: target-finish $(ROOTFS_DIR) $(if $(filter $(PERSONALIZE),yes),personalize) rootfs-cleanup rootfs-strip rootfs-opkg-status rootfs-opkg-feed
 ifeq ($(BOXTYPE),coolstream)
 	$(MAKE) rootfs-tarball
 endif
@@ -216,6 +206,20 @@ rootfs-ipk: target-finish host-opkg host-kmod host-fakeroot
 		done > $(ROOTFS_IPK_MISSING)
 	@$(call MESSAGE,"Root filesystem: $$(grep -c '^Package: ' $(ROOTFS_OPKG_STATUS_IPK)) packages$(comma) \
 		$$(grep -c . $(ROOTFS_IPK_MISSING)) files of TARGET_DIR not in it$(comma) see $(ROOTFS_IPK_MISSING)")
+
+# -----------------------------------------------------------------------------
+
+# PERSONALIZE=yes: local/root and the script local/scripts/personalize change
+# the root filesystem, after opkg installed the packages: so a file of
+# local/root can also replace one of a package. TARGET_DIR, the .ipk and the
+# feeds are left as they are.
+personalize: | $(ROOTFS_DIR)
+	$(call local-script,$(@F),start)
+	@LOCAL_ROOT=$(LOCAL_DIR)/root; \
+	if [ -n "$$(ls -A $$LOCAL_ROOT)" ]; then \
+		$(INSTALL_COPY) -v $$LOCAL_ROOT/* $(ROOTFS_DIR)/; \
+	fi
+	$(call local-script,$(@F),stop)
 
 # -----------------------------------------------------------------------------
 

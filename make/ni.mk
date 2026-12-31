@@ -118,9 +118,6 @@ image \
 ni-image:
 	@echo "starting 'make $(@)' build with "$(PARALLEL_JOBS)" threads!"
 	$(foreach p,$(IMAGE_PACKAGES),$(MAKE) $(p)$(sep))
-ifeq ($(PERSONALIZE),yes)
-	$(MAKE) personalize
-endif
 	$(MAKE) rootfs
 	$(MAKE) flash-image
 	@$(MAKE) done

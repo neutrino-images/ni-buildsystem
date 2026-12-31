@@ -55,7 +55,7 @@ endif
 # execute local scripts
 define local-script
 	@if [ -x $(LOCAL_DIR)/scripts/$(1) ]; then \
-		$(LOCAL_DIR)/scripts/$(1) $(2) $(TARGET_DIR) $(BUILD_DIR); \
+		$(LOCAL_DIR)/scripts/$(1) $(2) $(ROOTFS_DIR) $(BUILD_DIR); \
 	fi
 endef
 

@@ -4,7 +4,7 @@
 #
 # What is in TARGET_DIR but no package installed: the skeleton of the root
 # filesystem (target-dir in make/buildsystem-bootstrap.mk), and what
-# target-finish (make/target-rootfs.mk) and personalize add. 'make base-files' only writes
+# target-finish (make/target-rootfs.mk) adds. 'make base-files' only writes
 # its file list, for 'make base-files-ipk' (package/pkg-ipk.mk,
 # IPK_MODE=package): build it after all the packages, or their files end
 # up here.

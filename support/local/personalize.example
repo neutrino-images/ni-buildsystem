@@ -1,7 +1,8 @@
 #!/bin/sh
 
-# TARGET_DIR and BUILD_DIR are transferred
-TARGET_DIR="$2"
+# ROOTFS_DIR and BUILD_DIR are transferred;
+# ROOTFS_DIR is the root filesystem of the image, with the packages installed
+ROOTFS_DIR="$2"
 BUILD_DIR="$3"
 
 case $1 in
