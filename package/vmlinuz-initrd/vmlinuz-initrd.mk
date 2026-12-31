@@ -35,6 +35,10 @@ else ifeq ($(BOXMODEL),vuuno4kse)
   VMLINUZ_INITRD_FILE = vmlinuz-initrd-7439b0
 endif
 
+# installs into BUILD_DIR only (flash-images.mk takes it from there), which the
+# cache of built packages does not have
+VMLINUZ_INITRD_CACHE = NO
+
 define VMLINUZ_INITRD_INSTALL
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/$(DRIVERS_BIN_DIR)/vmlinuz-initrd/$(VMLINUZ_INITRD_DATE)/$(VMLINUZ_INITRD_FILE) \
 		-C $(BUILD_DIR)/$(VMLINUZ_INITRD_FILE)
