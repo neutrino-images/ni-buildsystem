@@ -1,50 +1,97 @@
-#! /bin/sh
-# tvheadend startup script inspired by the Debian one in the package
+#!/bin/sh
+#
+# tvheadend - TV streaming server
+#
+# Based on the Buildroot startup script by Yann E. MORIN
 
-# Author: Yann E. MORIN <yann.morin.1998@free.fr>
-
+. /etc/init.d/globals
 . /etc/init.d/functions
 
-PATH=/usr/sbin:/usr/bin:/sbin:/bin
 NAME=tvheadend
-PIDFILE=/var/run/$NAME.pid
+DAEMON=/usr/bin/tvheadend
+PIDFILE=/var/run/${NAME}.pid
 
 # Read configuration variable file if it is present
 [ -r "/etc/default/${NAME}" ] && . "/etc/default/${NAME}"
 
-ARGS="-f -s"
+# without -c tvheadend uses ~/.config/hts of the user it runs as
+CONFDIR="${TVH_CONFIG:-/var/root/.config/hts}"
+
+ARGS="-f -p ${PIDFILE}"
+[ -z "${TVH_CONFIG}"    ] || ARGS="${ARGS} -c ${TVH_CONFIG}"
 [ -z "${TVH_USER}"      ] || ARGS="${ARGS} -u ${TVH_USER}"
 [ -z "${TVH_GROUP}"     ] || ARGS="${ARGS} -g ${TVH_GROUP}"
 [ -z "${TVH_ADAPTERS}"  ] || ARGS="${ARGS} -a ${TVH_ADAPTERS}"
-[ -z "${TVH_HTTP_PORT}" ] || ARGS="${ARGS} -w ${TVH_HTTP_PORT}"
-[ -z "${TVH_HTSP_PORT}" ] || ARGS="${ARGS} -e ${TVH_HTSP_PORT}"
+[ -z "${TVH_HTTP_PORT}" ] || ARGS="${ARGS} --http_port ${TVH_HTTP_PORT}"
+[ -z "${TVH_HTSP_PORT}" ] || ARGS="${ARGS} --htsp_port ${TVH_HTSP_PORT}"
 [ "${TVH_NOACL}" = "1"  ] && ARGS="${ARGS} --noacl"
 [ "${TVH_DEBUG}" = "1"  ] && ARGS="${ARGS} -s"
+[ -z "${TVH_ARGS}"      ] || ARGS="${ARGS} ${TVH_ARGS}"
 
 # If first run, start in wizard mode
-if [ -z "$(ls -1 /var/root/.config/hts/accesscontrol/ 2>/dev/null)" ]; then
+if [ -z "$(ls -1 "${CONFDIR}/accesscontrol/" 2>/dev/null)" ]; then
 	ARGS="${ARGS} -C"
 fi
 
+# not with pidof: that may find this script, which has the same name
+running() {
+	PID=$(cat ${PIDFILE} 2>/dev/null)
+	[ -n "$PID" ] && kill -0 $PID 2>/dev/null
+}
+
+start() {
+	if running; then
+		echo "${NAME} is already running"
+		return 0
+	fi
+	echo "starting ${NAME} ..."
+	LOGINFO "starting ${DAEMON} ${ARGS}"
+	display_msg "${NAME}"
+	${DAEMON} ${ARGS}
+}
+
+stop() {
+	local pid i=0
+
+	running || return 0
+	pid=$PID
+	echo "stopping ${NAME} ..."
+	kill -TERM $pid 2>/dev/null
+	# wait until the tuners are released again
+	while kill -0 $pid 2>/dev/null && [ $i -lt 10 ]; do
+		sleep 1
+		i=$((i + 1))
+	done
+	if kill -0 $pid 2>/dev/null; then
+		LOGWARN "${NAME} did not stop in time, killing it"
+		kill -KILL $pid 2>/dev/null
+		sleep 1
+	fi
+	rm -f ${PIDFILE}
+	display_msg ""
+}
+
 case "$1" in
 	start)
-		echo "starting ${NAME} ..."
-		display_msg "${NAME}"
-        	/usr/bin/tvheadend ${ARGS}
+		start
 	;;
 	stop)
-		echo "stopping ${NAME} ..."
-		display_msg ""
-		pid=$(cat ${PIDFILE} 2>/dev/null)
-		test -n "$pid" && kill $pid || true
+		stop
 	;;
 	restart|force-reload)
-		"${0}" stop
-		sleep 2
-		"${0}" start
-        ;;
+		stop
+		start
+	;;
+	status)
+		if running; then
+			echo "${NAME} is running"
+		else
+			echo "${NAME} is not running"
+			exit 3
+		fi
+	;;
 	*)
-		echo "[${0##*/}] Usage: $0 {start|stop|restart|force-reload}" >&2
+		echo "[${BASENAME}] Usage: $0 {start|stop|restart|force-reload|status}" >&2
 		exit 1
 	;;
 esac

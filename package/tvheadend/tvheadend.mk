@@ -32,10 +32,12 @@ TVHEADEND_CONF_OPTS = \
 	--disable-libx264 \
 	--disable-libx265 \
 	--disable-omx \
+	--disable-pcloud_cache \
 	--disable-pcre \
 	--disable-pcre2 \
 	--disable-pie \
 	--disable-vaapi \
+	--disable-vue_build \
 	--enable-bundle \
 	--enable-capmt \
 	--enable-cardclient \
@@ -87,9 +89,11 @@ TVHEADEND_POST_CONFIGURE_HOOKS += TVHEADEND_FIX_PNGQUANT_PATH
 
 TVHEADEND_MAKE_ENV = LANGUAGES="de en_US en_GB"
 
-# Remove source files. We use the bundled web interface version.
+# "make install" copies the web interface, the default configuration and the
+# transponder data to $(datarootdir)/tvheadend, although --enable-bundle
+# already builds all of it into the binary. Remove the unused copies.
 define TVHEADEND_TARGET_CLEANUP
-	$(TARGET_RM) $(TARGET_datarootdir)/tvheadend/src
+	$(TARGET_RM) $(TARGET_datarootdir)/tvheadend
 endef
 TVHEADEND_TARGET_FINALIZE_HOOKS += TVHEADEND_TARGET_CLEANUP
 
