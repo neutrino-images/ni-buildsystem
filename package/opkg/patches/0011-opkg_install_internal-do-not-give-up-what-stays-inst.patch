@@ -63,7 +63,7 @@ index 9bf31d9..26ae863 100644
 +                && pkg->state_want == SW_DEINSTALL)
 +            pkg->state_want = SW_INSTALL;
 +
- #ifdef HAVE_SOLVER_INTERNAL
+ #if USE_SOLVER_INTERNAL
          /* An earlier run was going to install it, but did not. */
          if (is_status_file && pkg->state_status == SS_NOT_INSTALLED
 diff --git a/libopkg/solvers/internal/opkg_install_internal.c b/libopkg/solvers/internal/opkg_install_internal.c

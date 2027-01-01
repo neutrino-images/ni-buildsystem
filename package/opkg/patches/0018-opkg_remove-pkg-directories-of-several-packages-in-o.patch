@@ -25,12 +25,12 @@ first one cleans up what the test before it left, and opkg 0.8.0 says
 
 Upstream-Status: Pending
 ---
- libopkg/opkg_remove.c        | 66 +++++++++++++-----------------------
- libopkg/pkg.c                | 18 ++++++++++
- libopkg/pkg_hash.c           |  7 ++++
- libopkg/pkg_hash.h           |  1 +
- tests/misc/failed_upgrade.py |  1 +
- tests/misc/half_installed.py |  4 ++-
+ libopkg/opkg_remove.c        |   66 +++++++++++++++---------------------------
+ libopkg/pkg.c                |   18 +++++++++++
+ libopkg/pkg_hash.c           |    7 ++++
+ libopkg/pkg_hash.h           |    1 +
+ tests/misc/failed_upgrade.py |    1 +
+ tests/misc/half_installed.py |    4 ++-
  6 files changed, 54 insertions(+), 43 deletions(-)
 
 diff --git a/libopkg/opkg_remove.c b/libopkg/opkg_remove.c
@@ -118,10 +118,10 @@ index e228072..f92886d 100644
          if (conffile) {
              if (conffile_has_been_modified(conffile)) {
 diff --git a/libopkg/pkg.c b/libopkg/pkg.c
-index d5b5170..8667023 100644
+index 87a2e03..9f5f0ba 100644
 --- a/libopkg/pkg.c
 +++ b/libopkg/pkg.c
-@@ -1555,6 +1555,8 @@ static void pkg_write_filelist_helper(const char *key, void *entry_,
+@@ -1602,6 +1602,8 @@ static void pkg_write_filelist_sorter(char *list, size_t size, size_t count)
  int pkg_write_filelist(pkg_t * pkg)
  {
      struct pkg_write_filelist_data data;
@@ -130,7 +130,7 @@ index d5b5170..8667023 100644
      char *list_file_name;
      char *list = NULL;
      size_t size = 0;
-@@ -1576,6 +1578,22 @@ int pkg_write_filelist(pkg_t * pkg)
+@@ -1624,6 +1626,22 @@ int pkg_write_filelist(pkg_t * pkg)
      hash_table_foreach(&opkg_config->file_hash, pkg_write_filelist_helper,
                         &data);
  
@@ -151,8 +151,8 @@ index d5b5170..8667023 100644
 +    pkg_free_installed_files(pkg);
 +
      r = fclose(data.stream);
-     if (r == 0)
-         r = file_replace(list_file_name, list, size);
+     if (r == 0) {
+         pkg_write_filelist_sorter(list, size, data.count);
 diff --git a/libopkg/pkg_hash.c b/libopkg/pkg_hash.c
 index 26ae863..6c2daa3 100644
 --- a/libopkg/pkg_hash.c

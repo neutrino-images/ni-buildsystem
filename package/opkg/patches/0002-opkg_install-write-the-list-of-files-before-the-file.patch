@@ -31,16 +31,19 @@ Adapted to opkg 0.8.0 for neutrino-images: its pkg_write_filelist_helper()
 writes the target of a symlink as a third field; the placeholder for an
 unknown mode and the list composed with open_memstream() go into that.
 
+Adapted to opkg 0.10.0: it sorts the list, reading it back from the file it
+has just written; sort it in memory instead, before it replaces the old one.
+
 ---
- libopkg/file_util.c                 | 57 +++++++++++++++++++
- libopkg/file_util.h                 |  1 +
- libopkg/opkg_install.c              | 27 +++++++--
- libopkg/opkg_remove.c               | 10 ++--
- libopkg/opkg_remove.h               |  2 +-
- libopkg/pkg.c                       | 36 +++++++++---
- tests/Makefile                      |  1 +
- tests/misc/filelist_does_not_fit.py | 86 +++++++++++++++++++++++++++++
- 8 files changed, 202 insertions(+), 18 deletions(-)
+ libopkg/file_util.c                 |   57 ++++++++++++++++++++
+ libopkg/file_util.h                 |    1 
+ libopkg/opkg_install.c              |   27 ++++++++-
+ libopkg/opkg_remove.c               |   10 ++-
+ libopkg/opkg_remove.h               |    2 -
+ libopkg/pkg.c                       |  101 +++++++++++++++++++----------------
+ tests/Makefile                      |    1 
+ tests/misc/filelist_does_not_fit.py |   86 ++++++++++++++++++++++++++++++
+ 8 files changed, 228 insertions(+), 57 deletions(-)
  create mode 100755 tests/misc/filelist_does_not_fit.py
 
 diff --git a/libopkg/file_util.c b/libopkg/file_util.c
@@ -233,10 +236,10 @@ index b731852..ba761f2 100644
  
  #ifdef __cplusplus
 diff --git a/libopkg/pkg.c b/libopkg/pkg.c
-index 6b1bd8f..7cabf43 100644
+index 12ed812..2de1731 100644
 --- a/libopkg/pkg.c
 +++ b/libopkg/pkg.c
-@@ -1177,13 +1177,17 @@ file_list_t *pkg_get_installed_files(pkg_t * pkg)
+@@ -1177,13 +1177,17 @@
              return pkg->installed_files;
          }
          err = pkg_extract_data_file_names_to_stream(pkg, list_file);
@@ -255,7 +258,7 @@ index 6b1bd8f..7cabf43 100644
              pkg->installed_files = NULL;
              return NULL;
          }
-@@ -1488,12 +1492,15 @@ static void pkg_write_filelist_helper(const char *key, void *entry_,
+@@ -1489,12 +1493,15 @@ static void pkg_write_filelist_helper(const char *key, void *entry_,
                  link_target = file_readlink_alloc(installed_file_name);
          }
  
@@ -270,10 +273,85 @@ index 6b1bd8f..7cabf43 100644
 -            fprintf(data->stream, "%s\n", entry);
 +            fprintf(data->stream, "%s\t0000000\n", entry);
  
-         free(entry);
-         free(link_target);
-@@ -1501,19 +1508,25 @@ static void pkg_write_filelist_helper(const char *key, void *entry_,
+         data->count++;
+ 
+@@ -1511,70 +1518,62 @@ static int pkg_write_filelist_compare(const void *a, const void *b)
+     return strcmp(*sa, *sb);
+ }
+ 
+-static void pkg_write_filelist_sorter(void *data_)
++/* Sort the lines of a list, each of which ends with a newline. */
++static void pkg_write_filelist_sorter(char *list, size_t size, size_t count)
+ {
+-    struct pkg_write_filelist_data *data = data_;
++    char **lines;
++    char *sorted;
++    char *line = list;
++    char *out;
++    size_t i, n = 0;
+ 
+-    if (data == NULL || data->stream == NULL || data->count == 0) {
++    if (count < 2)
+         return;
+-    }
+-
+-    fflush(data->stream);
+-    rewind(data->stream);
+ 
+-    char **lines = malloc(data->count * sizeof(char *));
+-    if (lines == NULL) {
+-        return;
+-    }
+-
+-    char *line;
+-    size_t count = 0;
+-
+-    while ((line = file_read_line_alloc(data->stream))) {
+-        lines[count] = line;
+-        count++;
+-        if (count >= data->count) {
++    lines = xcalloc(count, sizeof(char *));
++    while (n < count && line < list + size) {
++        char *end = strchr(line, '\n');
++        if (!end)
+             break;
+-        }
+-    }
+-
+-    if (count > 1) {
+-        qsort(lines, count, sizeof(char *), pkg_write_filelist_compare);
++        *end = '\0';
++        lines[n++] = line;
++        line = end + 1;
      }
+ 
+-    int fd = fileno(data->stream);
+-    if (ftruncate(fd, 0) != 0) {
+-        for (size_t i = 0; i < count; i++) {
+-            free(lines[i]);
+-        }
+-        free(lines);
+-        return;
+-    }
+-    rewind(data->stream);
++    qsort(lines, n, sizeof(char *), pkg_write_filelist_compare);
+ 
+-    for (size_t i = 0; i < count; i++) {
+-        fputs(lines[i], data->stream);
+-        /* Append a newline since file_read_line_alloc removes it */
+-        fputc('\n', data->stream);
+-        free(lines[i]);
++    out = sorted = xmalloc(size);
++    for (i = 0; i < n; i++) {
++        size_t len = strlen(lines[i]);
++        memcpy(out, lines[i], len);
++        out += len;
++        *out++ = '\n';
+     }
++    memcpy(list, sorted, out - sorted);
+ 
++    free(sorted);
+     free(lines);
  }
  
 +/* Write the list of the files of a package. If that fails, a list that is there
@@ -292,7 +370,7 @@ index 6b1bd8f..7cabf43 100644
  
      opkg_msg(INFO, "Creating %s file for pkg %s.\n", list_file_name, pkg->name);
  
--    data.stream = fopen(list_file_name, "w");
+-    data.stream = fopen(list_file_name, "w+");
 +    data.stream = open_memstream(&list, &size);
      if (!data.stream) {
 -        opkg_perror(ERROR, "Failed to open %s", list_file_name);
@@ -300,26 +378,29 @@ index 6b1bd8f..7cabf43 100644
          free(list_file_name);
          return -1;
      }
-@@ -1521,12 +1534,19 @@ int pkg_write_filelist(pkg_t * pkg)
-     data.pkg = pkg;
+@@ -1583,13 +1582,21 @@ int pkg_write_filelist(pkg_t * pkg)
+     data.count = 0;
      hash_table_foreach(&opkg_config->file_hash, pkg_write_filelist_helper,
                         &data);
+-    pkg_write_filelist_sorter(&data);
 -    fclose(data.stream);
 -    free(list_file_name);
  
 -    pkg->state_flag &= ~SF_FILELIST_CHANGED;
 +    r = fclose(data.stream);
-+    if (r == 0)
++    if (r == 0) {
++        pkg_write_filelist_sorter(list, size, data.count);
 +        r = file_replace(list_file_name, list, size);
++    }
 +    if (r == 0)
 +        pkg->state_flag &= ~SF_FILELIST_CHANGED;
 +    else
 +        opkg_perror(ERROR, "Failed to write %s", list_file_name);
- 
--    return 0;
++
 +    free(list);
 +    free(list_file_name);
-+
+ 
+-    return 0;
 +    return r;
  }
  

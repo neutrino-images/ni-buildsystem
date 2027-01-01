@@ -22,6 +22,9 @@ The libsolv solver tries to install these packages, so it still gets them.
 Upstream-Status: Pending
 
 Authored with AI assistance
+
+Adapted to opkg 0.10.0: HAVE_SOLVER_INTERNAL is USE_SOLVER_INTERNAL there.
+
 ---
  libopkg/pkg_hash.c                            | 11 +++
  .../solvers/internal/opkg_solver_internal.c   | 57 ++++++++++-
@@ -39,7 +42,7 @@ index 3ca1804..1034412 100644
              continue;
          }
  
-+#ifdef HAVE_SOLVER_INTERNAL
++#if USE_SOLVER_INTERNAL
 +        /* An earlier run was going to install it, but did not. */
 +        if (is_status_file && pkg->state_status == SS_NOT_INSTALLED
 +                && pkg->state_want == SW_INSTALL && !(pkg->state_flag & SF_HOLD)) {

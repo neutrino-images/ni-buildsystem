@@ -160,7 +160,7 @@ index 1034412..9bf31d9 100644
 +            continue;
 +        }
 +
- #ifdef HAVE_SOLVER_INTERNAL
+ #if USE_SOLVER_INTERNAL
          /* An earlier run was going to install it, but did not. */
          if (is_status_file && pkg->state_status == SS_NOT_INSTALLED
 @@ -425,6 +437,12 @@ pkg_t *pkg_hash_fetch_best_installation_candidate(abstract_pkg_t * apkg,
