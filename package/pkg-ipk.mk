@@ -168,8 +168,11 @@ ipk-package-dir = $(or $(wildcard $(PACKAGE_DIR)/$(1)),$(firstword $(wildcard $(
 # opkg upgrades to a newer build of the same version: 1.14.10-202612131316.
 # A git commit as version opkg cannot order, nor anybody read: the version
 # is <PKG>_IPK_VERSION or 0 then, 5.15.19-202612131316 or 0-202612131316,
-# and the commit, shortened, goes to the description: (git fbed962).
-ipk-commit = $(shell printf '%s\n' '$(1)' | grep -xE '[0-9a-f]{40}' | cut -c1-7)
+# and the commit, shortened, goes to the description: (git fbed962). So for
+# a shortened one (xupnpd: 25d6d44), if it has digits and letters: 20191101
+# is a date, 3410200 the version of sqlite.
+ipk-commit = $(shell printf '%s\n' '$(1)' | grep -xE '[0-9a-f]{7,40}' \
+	| grep -E '^.{40}$$|[0-9].*[a-f]|[a-f].*[0-9]' | cut -c1-7)
 #
 # A version as a git tag or branch (udpxy: tags/1.0-25.1; neutrino: the
 # branch) goes without tags/, and with a dot for /, _ and :, which opkg
