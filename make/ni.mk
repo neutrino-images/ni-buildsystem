@@ -176,6 +176,7 @@ nightly-distribute:
 		$(MAKE) BOXMODEL=$${boxmodel} DISTRIBUTE_BOX=y distribute-images distribute-pkg-feed || true; \
 	done
 	$(MAKE) boxes-clean
+	$(MAKE) clean
 
 # what goes to the server: of all boxes, or with DISTRIBUTE_BOX=y of
 # BOXMODEL only, its list and its feeds (the box, its group, its BOXTYPE)
