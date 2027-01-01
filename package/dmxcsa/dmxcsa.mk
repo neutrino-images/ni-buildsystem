@@ -8,7 +8,7 @@
 # sources. Taken from oe-alliance-core meta-oe/recipes-kernel/dmxcsa; from
 # 2.0.0 on the release carries modules built against the neutrino-images
 # kernels, named after our BOXMODEL (dmxcsa-ni_<boxmodel>-<kernel>.ko).
-DMXCSA_VERSION = 2.1.0
+DMXCSA_VERSION = 2.2.0
 DMXCSA_DIR =
 DMXCSA_SOURCE = dmxcsa-ni_$(BOXMODEL)-$(KERNEL_VERSION).ko
 # the Edision boxes run the kernel of oe-alliance as it is (linux-edision
