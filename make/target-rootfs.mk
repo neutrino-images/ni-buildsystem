@@ -137,6 +137,10 @@ $(ROOTFS_DIR): | $(TARGET_DIR)
 # and libc and base-files (what no package installs, packed here). What
 # TARGET_DIR has but the root filesystem not is listed in
 # $(ROOTFS_IPK_MISSING).
+#
+# The packages with kernel modules are put on hold: 'opkg upgrade' leaves
+# them alone, as the kernel itself is in a partition of its own and comes
+# only with an image; its modules and the drivers go with it.
 
 # the feeds of the box, its group and its BOXTYPE, as on the box
 # (package/opkg/opkg.mk)
@@ -190,6 +194,15 @@ rootfs-ipk: target-finish host-opkg host-kmod host-fakeroot
 	pkgs=$$(printf '%s\n' $$built $$avail | sort | uniq -d); \
 	$(call MESSAGE,"Installing $$(echo $$pkgs | wc -w) packages into the root filesystem"); \
 	$(ROOTFS_IPK_OPKG) install $$pkgs
+	hold=$$(grep -lE '/lib/modules/.*\.ko' $(ROOTFS_DIR)$(ROOTFS_IPK_STATE_DIR)/info/*.list \
+		| sed 's,.*/,,; s/\.list$$//'); \
+	if [ -n "$$hold" ]; then \
+		$(ROOTFS_IPK_OPKG) flag hold $$hold || exit 1; \
+		for p in $$hold; do \
+			awk -v RS= -v p="$$p" '$$0 ~ "^Package: " p "\n" && /\nStatus: [a-z]+ hold installed/ { found = 1 } \
+				END { exit !found }' $(ROOTFS_OPKG_STATUS_IPK) || { echo "opkg did not put $$p on hold"; exit 1; }; \
+		done; \
+	fi
 	rm -rf $(ROOTFS_DIR)$(ROOTFS_IPK_STATE_DIR)/lists $(ROOTFS_DIR)$(localstatedir)/cache/opkg \
 		$(ROOTFS_DIR)$(localstatedir)/lock/opkg.lock
 	@test -s $(ROOTFS_OPKG_STATUS_IPK) || \
