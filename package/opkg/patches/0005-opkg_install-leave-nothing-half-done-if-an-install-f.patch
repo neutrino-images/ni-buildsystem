@@ -1,0 +1,902 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: developers <developers@tuxbox-neutrino.org>
+Date: Wed, 23 Dec 2026 18:50:32 +0100
+Subject: [PATCH 05/18] opkg_install: leave nothing half done if an install
+ fails
+
+An install can break off because the package refuses it, or because the
+disk is full. opkg then records the new version as half installed and
+forgets the old one. The next "opkg install" takes that for up to date
+and ends with 0, although little or nothing of the package is there.
+
+What is left now depends on how far the install came:
+
+- No file was touched: the installed version stays installed. It is
+  configured again, since its scripts were told that it goes. A new
+  package is not recorded. Files it was allowed to take from others by
+  --force-overwrite stay with them, as they change their owner only once
+  the new package is there.
+- A new package does not fit: its files are removed, which also frees
+  the disk again. A conffile that was there before is put back. If other
+  files of the package were there before, nothing is removed, and it is
+  recorded as half installed.
+- An upgrade does not fit: the old version is recorded as half
+  installed, with the list of the files of the new one. So the new
+  version still counts as an upgrade, and the next attempt completes it.
+  Modified conffiles are put back for that attempt to find them.
+
+The files of a half installed package belong to it, so "opkg remove"
+removes them, unless another package has taken them over. The same goes
+for the run that left it half installed, if something else in it makes
+the package an orphan.
+
+The list on the disk has the files a package took from others right away.
+If one run installs two versions of a package, the list of the first one
+tells which files are obsolete. With Replaces it has lacked such files so
+far, and they were left behind.
+
+Upstream-Status: Pending
+
+Authored with AI assistance
+---
+ libopkg/opkg_install.c                | 233 ++++++++++++++++++++++----
+ libopkg/pkg.c                         |  21 +++
+ tests/Makefile                        |   3 +
+ tests/misc/failed_install.py          | 137 +++++++++++++++
+ tests/misc/failed_upgrade.py          | 171 +++++++++++++++++++
+ tests/misc/two_versions_in_one_run.py |  46 +++++
+ tests/opk.py                          |   9 +-
+ tests/opkgcl.py                       |  16 ++
+ 8 files changed, 599 insertions(+), 37 deletions(-)
+ create mode 100755 tests/misc/failed_install.py
+ create mode 100755 tests/misc/failed_upgrade.py
+ create mode 100755 tests/misc/two_versions_in_one_run.py
+
+diff --git a/libopkg/opkg_install.c b/libopkg/opkg_install.c
+index efc5abd..7186ac8 100644
+--- a/libopkg/opkg_install.c
++++ b/libopkg/opkg_install.c
+@@ -106,6 +106,38 @@ static int update_file_ownership(pkg_t * new_pkg, pkg_t * old_pkg)
+     return 0;
+ }
+ 
++/* The package does not have the file any more. An entry of another one stays. */
++static void disown_file(pkg_t * pkg, const char *file_name)
++{
++    if (file_hash_get_file_owner(file_name) == pkg)
++        file_hash_remove(file_name);
++}
++
++/* Undo update_file_ownership(). */
++static void restore_file_ownership(pkg_t * new_pkg, pkg_t * old_pkg)
++{
++    file_list_t *list;
++    file_list_elt_t *iter;
++
++    list = pkg_get_installed_files(new_pkg);
++    for (iter = file_list_first(list); iter; iter = file_list_next(list, iter)) {
++        disown_file(new_pkg, ((file_info_t *)iter->data)->path);
++    }
++    pkg_free_installed_files(new_pkg);
++
++    if (!old_pkg)
++        return;
++
++    list = pkg_get_installed_files(old_pkg);
++    for (iter = file_list_first(list); iter; iter = file_list_next(list, iter)) {
++        file_info_t *file = (file_info_t *)iter->data;
++        hash_table_remove(&opkg_config->obs_file_hash, file->path);
++        if (!file_hash_get_file_owner(file->path))
++            file_hash_set_file_owner(file->path, old_pkg);
++    }
++    pkg_free_installed_files(old_pkg);
++}
++
+ static int verify_pkg_installable(pkg_t * pkg)
+ {
+     unsigned long kbs_available, pkg_size_kbs;
+@@ -353,6 +385,18 @@ static int backup_remove(const char *file_name)
+     return 0;
+ }
+ 
++static int backup_restore(const char *file_name)
++{
++    int err;
++    char *backup;
++
++    backup = backup_filename_alloc(file_name);
++    err = rename(backup, file_name);
++    free(backup);
++
++    return err;
++}
++
+ static int backup_modified_conffiles(pkg_t * pkg, pkg_t * old_pkg)
+ {
+     int err;
+@@ -406,21 +450,23 @@ static int backup_modified_conffiles(pkg_t * pkg, pkg_t * old_pkg)
+     return 0;
+ }
+ 
+-static int backup_modified_conffiles_unwind(pkg_t * pkg, pkg_t * old_pkg)
++static void for_each_conffile(pkg_t * pkg, int (*action)(const char *file_name))
+ {
+     conffile_list_elt_t *iter;
+ 
+-    if (old_pkg) {
+-        for (iter = nv_pair_list_first(&old_pkg->conffiles); iter;
+-                iter = nv_pair_list_next(&old_pkg->conffiles, iter)) {
+-            backup_remove(((nv_pair_t *) iter->data)->name);
+-        }
+-    }
+-
+     for (iter = nv_pair_list_first(&pkg->conffiles); iter;
+             iter = nv_pair_list_next(&pkg->conffiles, iter)) {
+-        backup_remove(((nv_pair_t *) iter->data)->name);
++        char *cf_name = root_filename_alloc(((conffile_t *) iter->data)->name);
++        action(cf_name);
++        free(cf_name);
+     }
++}
++
++static int backup_modified_conffiles_unwind(pkg_t * pkg, pkg_t * old_pkg)
++{
++    if (old_pkg)
++        for_each_conffile(old_pkg, backup_remove);
++    for_each_conffile(pkg, backup_remove);
+ 
+     return 0;
+ }
+@@ -530,12 +576,10 @@ static int check_data_file_clashes(pkg_t * pkg, pkg_t * old_pkg)
+                 continue;
+             }
+ 
+-            /* Pre-existing files are OK if force-overwrite was asserted. */
+-            if (opkg_config->force_overwrite) {
+-                /* but we need to change who owns this file */
+-                file_hash_set_file_owner(filename, pkg);
++            /* Pre-existing files are OK if force-overwrite was asserted. They
++             * change their owner once the new package is there. */
++            if (opkg_config->force_overwrite)
+                 continue;
+-            }
+ 
+             owner = file_hash_get_file_owner(filename);
+ 
+@@ -747,6 +791,8 @@ static int remove_obsolesced_files(pkg_t * pkg, pkg_t * old_pkg)
+         opkg_msg(NOTICE, "Removing obsolete file %s.\n", old->path);
+         if (!opkg_config->noaction) {
+             err = unlink(old->path);
++            if (err && errno == ENOENT)
++                err = 0;
+             if (err) {
+                 opkg_perror(ERROR, "unlinking %s failed", old->path);
+             }
+@@ -772,6 +818,55 @@ static int install_maintainer_scripts(pkg_t * pkg, pkg_t * old_pkg)
+     return ret;
+ }
+ 
++/* Whether nothing of a package is on the disk yet. Its conffiles and directories
++ * may be there, the directories are noted.
++ */
++static int is_entirely_new(pkg_t * pkg, str_list_t * present_dirs)
++{
++    file_list_t *list;
++    file_list_elt_t *iter;
++    int rootdirlen = opkg_config->offline_root ? strlen(opkg_config->offline_root) : 0;
++    int is_new = 1;
++
++    list = pkg_get_installed_files(pkg);
++    for (iter = file_list_first(list); iter; iter = file_list_next(list, iter)) {
++        file_info_t *file = (file_info_t *)iter->data;
++        if (!file_exists(file->path))
++            continue;
++        if (S_ISDIR(file->mode))
++            str_list_append(present_dirs, file->path);
++        else if (!pkg_get_conffile(pkg, file->path + rootdirlen))
++            is_new = 0;
++    }
++    pkg_free_installed_files(pkg);
++
++    return is_new;
++}
++
++/* Remove what a failed install left of a package that is entirely new. The
++ * directories and conffiles that were there before stay.
++ */
++static void remove_debris(pkg_t * pkg, str_list_t * present_dirs)
++{
++    str_list_elt_t *dir;
++    conffile_list_elt_t *cf;
++
++    for (dir = str_list_first(present_dirs); dir; dir = str_list_next(present_dirs, dir))
++        disown_file(pkg, dir->data);
++    for (cf = nv_pair_list_first(&pkg->conffiles); cf;
++            cf = nv_pair_list_next(&pkg->conffiles, cf)) {
++        char *cf_name = root_filename_alloc(((conffile_t *) cf->data)->name);
++        if (backup_restore(cf_name) != 0)
++            unlink(cf_name);
++        disown_file(pkg, cf_name);
++        free(cf_name);
++    }
++    remove_data_files(pkg);
++    remove_maintainer_scripts(pkg);
++    pkg_remove_installed_files_list(pkg);
++    restore_file_ownership(pkg, NULL);
++}
++
+ static int remove_disappeared(pkg_t * pkg)
+ {
+     /* DPKG_INCOMPATIBILITY:
+@@ -894,14 +989,13 @@ static int resolve_conffiles(pkg_t * pkg)
+     return 0;
+ }
+ 
+-/**
+- *  @brief Really install a pkg_t
+- */
+-int opkg_install_pkg(pkg_t * pkg, pkg_t * old_pkg)
++static int unpack_pkg(pkg_t * pkg, pkg_t * old_pkg)
+ {
+     int err = 0;
+     abstract_pkg_t *ab_pkg = NULL;
+     int old_state_flag;
++    int is_new;
++    str_list_t *present_dirs;
+     sigset_t newset, oldset;
+ 
+     opkg_msg(DEBUG2, "Calling pkg_arch_supported.\n");
+@@ -917,9 +1011,6 @@ int opkg_install_pkg(pkg_t * pkg, pkg_t * old_pkg)
+         pkg->dest = opkg_config->default_dest;
+     }
+ 
+-    if (!old_pkg)
+-        old_pkg = pkg_hash_fetch_installed_by_name(pkg->name);
+-
+     pkg->state_want = SW_INSTALL;
+     if (old_pkg) {
+         old_pkg->state_want = SW_DEINSTALL;
+@@ -963,9 +1054,17 @@ int opkg_install_pkg(pkg_t * pkg, pkg_t * old_pkg)
+         }
+     }
+ 
+-    err = update_file_ownership(pkg, old_pkg);
+-    if (err)
++    /* The list of the files is kept to the end, as a full disk may have no room
++     * to unpack it once more.
++     */
++    if (pkg_get_installed_files(pkg) == NULL
++            || update_file_ownership(pkg, old_pkg) != 0) {
++        pkg_free_installed_files(pkg);
+         return -1;
++    }
++
++    present_dirs = str_list_alloc();
++    is_new = is_entirely_new(pkg, present_dirs) && !old_pkg;
+ 
+     /* this next section we do with SIGINT blocked to prevent inconsistency
+      * between opkg database and filesystem */
+@@ -1047,8 +1146,7 @@ int opkg_install_pkg(pkg_t * pkg, pkg_t * old_pkg)
+     err = install_maintainer_scripts(pkg, old_pkg);
+     if (err) {
+         opkg_msg(ERROR,
+-                 "Failed to extract maintainer scripts for %s."
+-                 " Package debris may remain!\n", pkg->name);
++                 "Failed to extract maintainer scripts for %s.\n", pkg->name);
+         goto pkg_is_hosed;
+     }
+ 
+@@ -1060,8 +1158,7 @@ int opkg_install_pkg(pkg_t * pkg, pkg_t * old_pkg)
+     err = install_data_files(pkg);
+     if (err) {
+         opkg_msg(ERROR,
+-                 "Failed to extract data files for %s. "
+-                 "Package debris may remain!\n", pkg->name);
++                 "Failed to extract data files for %s.\n", pkg->name);
+         goto pkg_is_hosed;
+     }
+ 
+@@ -1072,6 +1169,13 @@ int opkg_install_pkg(pkg_t * pkg, pkg_t * old_pkg)
+                  "for files belonging to %s.\n", pkg->name);
+     }
+ 
++    /* Now it also has the files it took from others. If the same run installs
++     * another version, that takes the list from the disk to remove what is
++     * obsolete.
++     */
++    if (pkg->state_flag & SF_FILELIST_CHANGED)
++        pkg_write_filelist(pkg);
++
+     opkg_msg(INFO, "Resolving conf files for %s\n", pkg->name);
+     resolve_conffiles(pkg);
+ 
+@@ -1090,8 +1194,8 @@ int opkg_install_pkg(pkg_t * pkg, pkg_t * old_pkg)
+     if (ab_pkg)
+         ab_pkg->state_status = pkg->state_status;
+ 
+-    sigprocmask(SIG_UNBLOCK, &newset, &oldset);
+-    return 0;
++    err = 0;
++    goto cleanup;
+ 
+  UNWIND_POSTRM_UPGRADE_OLD_PKG:
+     postrm_upgrade_old_pkg_unwind(pkg, old_pkg);
+@@ -1103,15 +1207,44 @@ int opkg_install_pkg(pkg_t * pkg, pkg_t * old_pkg)
+     preinst_configure_unwind(pkg, old_pkg);
+  UNWIND_PRERM_UPGRADE_OLD_PKG:
+     prerm_upgrade_old_pkg_unwind(pkg, old_pkg);
+- pkg_is_hosed:
+-    /* Set the package flags to something consistent which indicates a
+-     * failed install.
++
++    /* No file was touched, so what was installed before still is. Its scripts
++     * were told that it goes, so it has to be configured again.
+      */
+-    pkg->state_flag = SF_REINSTREQ;
+-    pkg->state_status = SS_HALF_INSTALLED;
++    restore_file_ownership(pkg, old_pkg);
++    if (old_pkg && old_pkg->state_status == SS_INSTALLED)
++        old_pkg->state_status = SS_UNPACKED;
++    err = -1;
++    goto cleanup;
+ 
++ pkg_is_hosed:
++    err = -1;
++    if (is_new) {
++        remove_debris(pkg, present_dirs);
++        goto cleanup;
++    }
++
++    /* The next attempt has to find the conffiles of the user in their place. */
+     if (old_pkg)
+-        old_pkg->state_status = SS_NOT_INSTALLED;
++        for_each_conffile(old_pkg, backup_restore);
++    for_each_conffile(pkg, backup_restore);
++
++    /* Set the package flags to something consistent which indicates a
++     * failed install. After a failed upgrade it is the old version that is
++     * half installed, so the new one still counts as one.
++     */
++    if (old_pkg && old_pkg->dest == pkg->dest) {
++        old_pkg->state_status = SS_HALF_INSTALLED;
++        /* The files are its own from now on, as the list on the disk tells. */
++        old_pkg->installed_files_ref_cnt = 1;
++        pkg_free_installed_files(old_pkg);
++        restore_file_ownership(pkg, old_pkg);
++    } else {
++        pkg->state_flag = SF_REINSTREQ;
++        pkg->state_status = SS_HALF_INSTALLED;
++        if (old_pkg)
++            old_pkg->state_status = SS_NOT_INSTALLED;
++    }
+ 
+     /* Print some advice for the user. */
+     opkg_msg(NOTICE, "To remove package debris, try `opkg remove %s`.\n",
+@@ -1119,6 +1252,34 @@ int opkg_install_pkg(pkg_t * pkg, pkg_t * old_pkg)
+     opkg_msg(NOTICE, "To re-attempt the install, try `opkg install %s`.\n",
+              pkg->name);
+ 
++ cleanup:
++    str_list_purge(present_dirs);
++    pkg_free_installed_files(pkg);
+     sigprocmask(SIG_UNBLOCK, &newset, &oldset);
+-    return -1;
++    return err;
++}
++
++static void want_what_is_there(pkg_t * pkg)
++{
++    pkg->state_want = pkg->state_status == SS_NOT_INSTALLED ? SW_UNKNOWN : SW_INSTALL;
++}
++
++/**
++ *  @brief Really install a pkg_t
++ */
++int opkg_install_pkg(pkg_t * pkg, pkg_t * old_pkg)
++{
++    int err;
++
++    if (!old_pkg)
++        old_pkg = pkg_hash_fetch_installed_by_name(pkg->name);
++
++    err = unpack_pkg(pkg, old_pkg);
++    if (err) {
++        want_what_is_there(pkg);
++        if (old_pkg)
++            want_what_is_there(old_pkg);
++    }
++
++    return err;
+ }
+diff --git a/libopkg/pkg.c b/libopkg/pkg.c
+index 7cabf43..e0f7283 100644
+--- a/libopkg/pkg.c
++++ b/libopkg/pkg.c
+@@ -1452,6 +1452,27 @@ void pkg_info_preinstall_check(void)
+         pkg_free_installed_files(pkg);
+     }
+     pkg_vec_free(installed_pkgs);
++
++    /* What is there of half installed packages belongs to them, unless an
++     * installed one has the file.
++     */
++    installed_pkgs = pkg_vec_alloc();
++    pkg_hash_fetch_all_installed(installed_pkgs, INSTALLED_HALF_INSTALLED);
++    for (i = 0; i < installed_pkgs->len; i++) {
++        pkg_t *pkg = installed_pkgs->pkgs[i];
++        file_list_t *files;
++        file_list_elt_t *iter;
++        if (pkg->state_status != SS_HALF_INSTALLED)
++            continue;
++        files = pkg_get_installed_files(pkg);
++        for (iter = file_list_first(files); iter; iter = file_list_next(files, iter)) {
++            file_info_t *file = (file_info_t *)iter->data;
++            if (!file_hash_get_file_owner(file->path))
++                file_hash_set_file_owner(file->path, pkg);
++        }
++        pkg_free_installed_files(pkg);
++    }
++    pkg_vec_free(installed_pkgs);
+ }
+ 
+ struct pkg_write_filelist_data {
+diff --git a/tests/Makefile b/tests/Makefile
+index b51b5b7..29da726 100644
+--- a/tests/Makefile
++++ b/tests/Makefile
+@@ -98,6 +98,8 @@ REGRESSION_TESTS := core/01_install.py \
+ 		    regress/issue13574.py \
+ 		    regress/issue13758.py \
+ 		    misc/data_does_not_fit.py \
++		    misc/failed_install.py \
++		    misc/failed_upgrade.py \
+ 		    misc/filelist_does_not_fit.py \
+ 		    misc/filelist_does_not_grow.py \
+ 		    misc/installed_version_stays.py \
+@@ -106,6 +108,7 @@ REGRESSION_TESTS := core/01_install.py \
+ 		    regress/issue14178.py \
+ 		    regress/issue14459.py \
+ 		    misc/filehash.py \
++		    misc/two_versions_in_one_run.py \
+ 		    misc/update_loses_autoinstalled_flag.py \
+ 		    misc/version_comparisons.py \
+ 		    security/cve_2020_7982.py \
+diff --git a/tests/misc/failed_install.py b/tests/misc/failed_install.py
+new file mode 100755
+index 0000000..33581c5
+--- /dev/null
++++ b/tests/misc/failed_install.py
+@@ -0,0 +1,137 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# Nothing stays of a new package whose install fails, so that it can simply be
++# installed again. Files that were there before are left alone.
++
++import os
++import shutil
++import opk, cfg, opkgcl
++
++opk.regress_init()
++
++status_file = "{}{}/lib/opkg/status".format(cfg.offline_root, os.environ["VARDIR"])
++refuse = "{}/refuse".format(cfg.offline_root)
++
++o = opk.OpkGroup()
++
++
++def package(name, files, **control):
++    shutil.rmtree("a", ignore_errors=True)
++    for path in files:
++        os.makedirs(os.path.dirname(path), exist_ok=True)
++        with open(path, "w") as f:
++            f.write(name)
++    p = opk.Opk(Package=name, Version="1.0", **control)
++    o.addOpk(p)
++    return p
++
++
++def fail_for_lack_of_room(packages="a"):
++    opkgcl.limit_file_size(64)
++    (status, output) = opkgcl.opkgcl("--force-postinstall install " + packages)
++    opkgcl.limit_file_size()
++    if status == 0:
++        opk.fail("Package 'a' does not fit, but its install ended without an error.")
++    if "modified conffile" in output:
++        opk.fail("No conffile was modified, but opkg says so:\n" + output)
++
++
++def tree():
++    return sorted(os.path.join(d, f)[len(cfg.offline_root):]
++                  for d, dirs, files in os.walk(cfg.offline_root)
++                  for f in files + dirs if not d.endswith("/cache/opkg"))
++
++
++def content(name):
++    with open("{}/{}".format(cfg.offline_root, name)) as f:
++        return f.read()
++
++
++a = package("a", ["a/data/1", "a/data/3", "a/conf/a.conf"])
++with open("a/data/2", "wb") as f:
++    f.truncate(1024 * 1024)
++a.preinst = "#!/bin/sh\n[ ! -e {} ]\n".format(refuse)
++a.postrm = "#!/bin/sh\nexit 0\n"
++a.conffiles = ["/a/conf/a.conf"]
++a.write(data_files=["a"])
++package("b", ["a/data/b"]).write(data_files=["a"])
++package("c", ["a/data/1"], Replaces="a").write(data_files=["a"])
++package("d", ["a/data/d", "a/conf/a.conf"]).write(data_files=["a"])
++package("e", ["a/data/d"], Replaces="d").write(data_files=["a"])
++o.write_list()
++
++opkgcl.update()
++open(status_file, "w").close()
++before = tree()
++
++# The package refuses to be installed.
++open(refuse, "w").close()
++if opkgcl.install("a") == 0:
++    opk.fail("Package 'a' refuses to be installed, but opkg reports no error.")
++os.unlink(refuse)
++if opkgcl.state("a") is not None:
++    opk.fail("Package 'a' was never installed, but is recorded as {}.".format(opkgcl.state("a")))
++if tree() != before:
++    opk.fail("Something stayed of the refused package: {}".format(set(tree()) ^ set(before)))
++
++# It does not fit on the disk.
++fail_for_lack_of_room()
++if opkgcl.state("a") is not None:
++    opk.fail("Nothing is there of package 'a', but it is recorded as {}.".format(opkgcl.state("a")))
++if tree() != before:
++    opk.fail("Something stayed of the package that does not fit: {}".format(set(tree()) ^ set(before)))
++
++# Another package of the same run has the directories for itself.
++fail_for_lack_of_room("a b")
++if opkgcl.state("b") != "1.0 install installed":
++    opk.fail("Package 'b' failed to install.")
++opkgcl.remove("b")
++if tree() != before:
++    opk.fail("Package 'b' was not removed completely: {}".format(set(tree()) ^ set(before)))
++
++# An installed package has the directories and the conffile as well. Its list is
++# written again, as another package takes over one of its files.
++opkgcl.install("d")
++fail_for_lack_of_room("e a")
++if opkgcl.state("e") != "1.0 install installed" or content("a/conf/a.conf") != "d":
++    opk.fail("The failed install changed another package.")
++opkgcl.remove("e d")
++if tree() != before:
++    opk.fail("Package 'd' was not removed completely: {}".format(set(tree()) ^ set(before)))
++
++# A conffile and an empty directory are already there. They stay, even if the file is
++# the same as the one of the package.
++os.makedirs("{}/a/data".format(cfg.offline_root))
++os.makedirs("{}/a/conf".format(cfg.offline_root))
++for text in ("a", "user"):
++    with open("{}/a/conf/a.conf".format(cfg.offline_root), "w") as f:
++        f.write(text)
++    before = tree()
++    fail_for_lack_of_room()
++    if tree() != before:
++        opk.fail("The disk is not what it was before: {}".format(set(tree()) ^ set(before)))
++    if content("a/conf/a.conf") != text:
++        opk.fail("The conffile of the user was lost.")
++
++# The next attempt needs nothing special.
++if opkgcl.install("a") != 0 or opkgcl.state("a") != "1.0 install installed":
++    opk.fail("Package 'a' failed to install.")
++if content("a/conf/a.conf") != "user" or content("a/data/1") != "a":
++    opk.fail("Package 'a' was not installed as it should be.")
++
++# Files are there that opkg does not know of. They may be in use.
++os.unlink("{}/a/data/2".format(cfg.offline_root))
++open(status_file, "w").close()
++fail_for_lack_of_room()
++if opkgcl.state("a") != "1.0 install half-installed":
++    opk.fail("Package 'a' is only partly there, but is recorded as {}.".format(opkgcl.state("a")))
++if content("a/data/1") != "a":
++    opk.fail("A file that was there before is gone.")
++
++# What is there of it belongs to it, unless another package took it over.
++opkgcl.install("c")
++if opkgcl.remove("a") != 0 or os.path.exists("{}/a/data/3".format(cfg.offline_root)):
++    opk.fail("Files of the half installed package were not removed with it.")
++if content("a/data/1") != "c":
++    opk.fail("A file of package 'c' was removed with the half installed package.")
+diff --git a/tests/misc/failed_upgrade.py b/tests/misc/failed_upgrade.py
+new file mode 100755
+index 0000000..05c634b
+--- /dev/null
++++ b/tests/misc/failed_upgrade.py
+@@ -0,0 +1,171 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# An upgrade that fails before a file was touched leaves the installed version as
++# it is. After that the package is only partly there, which opkg has to know.
++
++import os
++import shutil
++import opk, cfg, opkgcl
++
++opk.regress_init()
++
++info_dir = "{}{}/lib/opkg/info".format(cfg.offline_root, os.environ["VARDIR"])
++refuse = "{}/refuse".format(cfg.offline_root)
++configured = "{}/configured".format(cfg.offline_root)
++conffile = "{}/a/conf/a.conf".format(cfg.offline_root)
++
++o = opk.OpkGroup()
++
++
++def publish(version, files, large_file=None):
++    shutil.rmtree("a", ignore_errors=True)
++    for name in files + ["a/conf/a.conf"]:
++        os.makedirs(os.path.dirname(name), exist_ok=True)
++        with open(name, "w") as f:
++            f.write(version)
++    if large_file:
++        with open(large_file, "wb") as f:
++            f.truncate(1024 * 1024)
++    a = opk.Opk(Package="a", Version=version)
++    a.preinst = "#!/bin/sh\n[ ! -e {} ]\n".format(refuse)
++    a.postinst = "#!/bin/sh\necho {} >> {}\n".format(version, configured)
++    a.conffiles = ["/a/conf/a.conf"]
++    a.write(data_files=["a"])
++    o.addOpk(a)
++    o.write_list()
++    opkgcl.update()
++
++
++def fail_for_lack_of_room(command=opkgcl.upgrade):
++    opkgcl.limit_file_size(64)
++    status = command("a")
++    opkgcl.limit_file_size()
++    if status == 0:
++        opk.fail("The new version does not fit, but the upgrade ended without an error.")
++
++
++def content(path):
++    with open(path) as f:
++        return f.read()
++
++
++def exists(name):
++    return os.path.exists("{}/{}".format(cfg.offline_root, name))
++
++
++# Package 'b' has a file that a later version of package 'a' has, too.
++os.makedirs("a/data")
++with open("a/data/3", "w") as f:
++    f.write("b")
++b = opk.Opk(Package="b", Version="1.0")
++b.write(data_files=["a"])
++o.addOpk(b)
++
++publish("1.0", ["a/data/1", "a/data/old"])
++opkgcl.install("a")
++if opkgcl.state("a") != "1.0 install installed":
++    opk.fail("Package 'a' failed to install.")
++with open(conffile, "w") as f:
++    f.write("user")
++a_list = content(info_dir + "/a.list")
++
++publish("2.0", ["a/data/1", "a/data/3"], large_file="a/data/2")
++
++# The new version refuses to be installed.
++open(refuse, "w").close()
++if opkgcl.upgrade("a") == 0:
++    opk.fail("The new version refuses to be installed, but opkg reports no error.")
++os.unlink(refuse)
++if opkgcl.state("a") != "1.0 install installed":
++    opk.fail("Version 1.0 is still there, but the record is {}.".format(opkgcl.state("a")))
++if sorted(content(info_dir + "/a.list").split()) != sorted(a_list.split()):
++    opk.fail("The list of the files of version 1.0 changed.")
++if content(conffile) != "user" or os.path.exists(conffile + "-opkg.backup"):
++    opk.fail("The conffile is not what it was before.")
++if not opkgcl.is_upgradable("a", "2.0"):
++    opk.fail("Package 'a' is not upgradable any more.")
++if content(configured).split() != ["1.0", "1.0"]:
++    opk.fail("Version 1.0 was told that it goes, but not that it stays.")
++
++# It may overwrite the file of package 'b', but refuses again.
++opkgcl.install("b")
++b_list = content(info_dir + "/b.list")
++open(refuse, "w").close()
++if opkgcl.opkgcl("--force-postinstall --force-overwrite upgrade a")[0] == 0:
++    opk.fail("The new version refuses to be installed, but opkg reports no error.")
++os.unlink(refuse)
++if opkgcl.state("a") != "1.0 install installed":
++    opk.fail("Version 1.0 is still there, but the record is {}.".format(opkgcl.state("a")))
++if sorted(content(info_dir + "/a.list").split()) != sorted(a_list.split()):
++    opk.fail("The list of the files of version 1.0 changed.")
++if content(info_dir + "/b.list") != b_list:
++    opk.fail("The file of package 'b' is still its own, but not in its list any more.")
++opkgcl.remove("b")
++
++# The new version does not fit on the disk.
++fail_for_lack_of_room()
++if exists("a/data/2"):
++    opk.fail("The file that does not fit was left behind cut short.")
++if opkgcl.state("a") != "1.0 install half-installed":
++    opk.fail("Neither version is there completely, but the record is {}.".format(opkgcl.state("a")))
++if content(conffile) != "user" or os.path.exists(conffile + "-opkg.backup"):
++    opk.fail("The conffile of the user was lost.")
++
++# With enough room the next attempt completes it.
++if opkgcl.install("a") != 0 or opkgcl.state("a") != "2.0 install installed":
++    opk.fail("The upgrade was not completed, the record is {}.".format(opkgcl.state("a")))
++if content(conffile) != "user" or content(conffile + "-opkg") != "2.0":
++    opk.fail("The conffile was not handled as in every upgrade.")
++if exists("a/data/old") or os.path.getsize("{}/a/data/2".format(cfg.offline_root)) != 1024 * 1024:
++    opk.fail("The files are not those of version 2.0.")
++
++# This one has no file in common with the installed version but the conffile.
++publish("3.0", ["a/new/1", "a/new/3"], large_file="a/new/2")
++fail_for_lack_of_room(opkgcl.install)
++if opkgcl.state("a") != "2.0 install half-installed":
++    opk.fail("Neither version is there completely, but the record is {}.".format(opkgcl.state("a")))
++
++# A later version takes its place. Files that never came are not missed.
++publish("4.0", ["a/data/1"])
++(status, output) = opkgcl.opkgcl("--force-postinstall upgrade a")
++if status != 0 or opkgcl.state("a") != "4.0 install installed":
++    opk.fail("Version 4.0 was not installed, the record is {}.".format(opkgcl.state("a")))
++if " * " in output:
++    opk.fail("The upgrade was completed, but opkg reports an error:\n" + output)
++if exists("a/new") or not exists("a/data/1"):
++    opk.fail("The files are not those of version 4.0.")
++
++# Instead of completing an upgrade, the package can be removed.
++publish("5.0", ["a/data/1", "a/data/3"], large_file="a/data/2")
++os.unlink(conffile + "-opkg")
++fail_for_lack_of_room()
++if opkgcl.remove("a") != 0 or opkgcl.state("a") is not None:
++    opk.fail("The half installed package was not removed.")
++if exists("a/data"):
++    opk.fail("Files of the half installed package were not removed with it.")
++if content(conffile) != "user":
++    opk.fail("The conffile of the user was removed.")
++
++# In one command, the upgrade of the package fails, and then nothing needs it any
++# more. No file of either version is left.
++publish("5.0", ["a/data/1", "a/data/old"])
++c = opk.Opk(Package="c", Version="1.0", Depends="a")
++c.write()
++o.addOpk(c)
++o.write_list()
++opkgcl.update()
++opkgcl.install("c")
++if not opkgcl.is_autoinstalled("a") or not exists("a/data/old"):
++    opk.fail("Package 'a' was not installed for package 'c'.")
++c = opk.Opk(Package="c", Version="2.0")
++c.write()
++o.addOpk(c)
++publish("6.0", ["a/data/0", "a/data/1", "a/data/3"], large_file="a/data/2")
++opkgcl.limit_file_size(64)
++opkgcl.upgrade("a c")
++opkgcl.limit_file_size()
++if opkgcl.state("c") != "2.0 install installed" or opkgcl.state("a") is not None:
++    opk.fail("Package 'c' does not need package 'a' any more, but that is still there.")
++if exists("a/data"):
++    opk.fail("Files of the package that is gone were left behind.")
+diff --git a/tests/misc/two_versions_in_one_run.py b/tests/misc/two_versions_in_one_run.py
+new file mode 100755
+index 0000000..b8434e1
+--- /dev/null
++++ b/tests/misc/two_versions_in_one_run.py
+@@ -0,0 +1,46 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# If one run installs two versions of a package, the second one removes the files
++# only the first one had, also one that the first one took from another package.
++
++import os
++import shutil
++import opk, cfg, opkgcl
++
++
++def build(package, version, files, **control):
++    shutil.rmtree("dir", ignore_errors=True)
++    os.makedirs("dir")
++    for name in files:
++        open("dir/" + name, "w").close()
++    built = opk.Opk(Package=package, Version=version, **control)
++    built.write(data_files=["dir"])
++    return built
++
++
++def exists(name):
++    return os.path.exists("{}/dir/{}".format(cfg.offline_root, name))
++
++
++for (flags, control) in (("--force-overwrite", {}), ("", {"Replaces": "other"})):
++    opk.regress_init()
++    o = opk.OpkGroup()
++    o.addOpk(build("other", "1.0", ["shared", "other"]))
++    o.addOpk(build("a", "1.0", ["shared", "old"], **control))
++    o.addOpk(build("b", "1.0", ["b"], Depends="a (= 1.0)"))
++    o.write_list()
++    opkgcl.update()
++    opkgcl.install("other")
++
++    # Package 'b' brings version 1.0 of 'a' before version 2.0 takes its place.
++    build("a", "2.0", ["new"], Depends="b", **control)
++    opkgcl.install("a_2.0_all.opk", flags)
++    if opkgcl.state("a") != "2.0 install installed" or opkgcl.state("b") != "1.0 install installed":
++        opk.fail("Packages 'a' and 'b' failed to install.")
++    if not exists("new") or exists("old"):
++        opk.fail("The files are not those of version 2.0.")
++    if exists("shared"):
++        opk.fail("A file is left that no package has any more.")
++    if not exists("other"):
++        opk.fail("A file of package 'other' is gone.")
+diff --git a/tests/opk.py b/tests/opk.py
+index c4ab586..ded559c 100644
+--- a/tests/opk.py
++++ b/tests/opk.py
+@@ -46,6 +46,7 @@ class Opk:
+     postrm = None
+     preinst = None
+     prerm = None
++    conffiles = None
+ 
+     def __init__(self, subdirectory=None, **control):
+         for k in control.keys():
+@@ -77,7 +78,8 @@ class Opk:
+         tar_mode = 'w:' + compression
+ 
+         TEMP_FILES = ['control', control_file, data_file, 'preinst',
+-                      'postinst', 'prerm', 'postrm', 'debian-binary']
++                      'postinst', 'prerm', 'postrm', 'conffiles',
++                      'debian-binary']
+ 
+         # process a final filename for the package
+         dirname = self._relative_dir or ''
+@@ -119,12 +121,17 @@ class Opk:
+                 os.fchmod(f.fileno(), 0o755)
+                 f.write(self.postrm)
+ 
++        if self.conffiles:
++            with open('conffiles', 'w') as f:
++                f.write(''.join(c + '\n' for c in self.conffiles))
++
+         with tarfile.open(control_file, tar_mode) as tar:
+             tar.add('control')
+             if self.preinst: tar.add('preinst')
+             if self.postinst: tar.add('postinst')
+             if self.prerm: tar.add('prerm')
+             if self.postrm: tar.add('postrm')
++            if self.conffiles: tar.add('conffiles')
+ 
+         with tarfile.open(data_file, tar_mode) as tar:
+             if data_files:
+diff --git a/tests/opkgcl.py b/tests/opkgcl.py
+index 1dc3eba..34bb0a2 100755
+--- a/tests/opkgcl.py
++++ b/tests/opkgcl.py
+@@ -120,6 +120,22 @@ def remove(pkg_name, flags=''):
+     return opkgcl('{} --force-postinstall remove {}'.format(flags, pkg_name))[0]
+ 
+ 
++def state(pkg_name):
++    """Version of a package, what is wanted of it and what is there of it, as the
++    status file has them. None if it does not know the package.
++    """
++    status_path = ('{}' + vardir + '/lib/opkg/status').format(cfg.offline_root)
++    if not os.path.exists(status_path):
++        return None
++    with open(status_path, 'r') as f:
++        for entry in f.read().split('\n\n'):
++            fields = dict(line.split(': ', 1) for line in entry.splitlines() if ': ' in line)
++            if fields.get('Package') == pkg_name:
++                want, flag, status = fields['Status'].split()
++                return '{} {} {}'.format(fields['Version'], want, status)
++    return None
++
++
+ def update():
+     return opkgcl('update')[0]
+ 

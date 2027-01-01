@@ -1,0 +1,539 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: developers <developers@tuxbox-neutrino.org>
+Date: Wed, 23 Dec 2026 18:33:58 +0100
+Subject: [PATCH 03/18] opkg_conf: keep the status file if the new one does not
+ fit
+
+The status file is truncated and written anew, and an error on the way is
+not passed on. On a full disk it ends up empty or cut short: opkg knows
+nothing of the installed packages any more, and still ends with 0.
+
+Compose the file in memory and put it in the place of the old one when it
+is complete. A full disk may have no room for a second copy, although
+packages are just being removed to get some. Write over the old content
+then, once the room for that is set aside, and put it back if that fails.
+
+UBIFS and JFFS2 never write over old blocks and cannot set room aside. On
+a full disk they would stop halfway, and the old content would not fit any
+more either, so the old file stays there.
+
+The commands that change something end with an error if the status file or
+a list of files could not be written.
+
+Upstream-Status: Pending
+
+Authored with AI assistance
+---
+ libopkg/file_util.c                   | 105 ++++++++++++++++++++------
+ libopkg/opkg_cmd.c                    |  30 +++++---
+ libopkg/opkg_conf.c                   |  15 ++--
+ libopkg/pkg_dest.h                    |   2 +
+ tests/Makefile                        |   3 +
+ tests/misc/filelist_does_not_grow.py  |  53 +++++++++++++
+ tests/misc/status_does_not_fit.py     |  67 ++++++++++++++++
+ tests/misc/status_not_written_over.py |  38 ++++++++++
+ tests/opk.py                          |  21 ++++++
+ 9 files changed, 297 insertions(+), 37 deletions(-)
+ create mode 100755 tests/misc/filelist_does_not_grow.py
+ create mode 100755 tests/misc/status_does_not_fit.py
+ create mode 100755 tests/misc/status_not_written_over.py
+
+diff --git a/libopkg/file_util.c b/libopkg/file_util.c
+index 261a415..4ba39cb 100644
+--- a/libopkg/file_util.c
++++ b/libopkg/file_util.c
+@@ -583,43 +583,104 @@ static int write_all(int fd, const char *data, size_t size)
+     return 0;
+ }
+ 
++static int write_from_start(int fd, const char *data, size_t size)
++{
++    if (lseek(fd, 0, SEEK_SET) == -1 || write_all(fd, data, size) == -1)
++        return -1;
++
++    return ftruncate(fd, size);
++}
++
++/* Set aside the room for writing over a file from its start. File systems that
++ * never write over old blocks, such as UBIFS and JFFS2, cannot do that. Returns
++ * 0, or the reason why not.
++ */
++static int set_room_aside(int fd, off_t old_size, off_t size)
++{
++    int error;
++
++    if (size == 0 || fallocate(fd, FALLOC_FL_KEEP_SIZE, 0, size) == 0)
++        return 0;
++
++    /* It may have got a part of it. */
++    error = errno;
++    return ftruncate(fd, old_size) == 0 ? error : errno;
++}
++
++/* Write new content over that of a file, which needs no room for a copy. If
++ * that is not sure to fit, or fails, the file keeps its old content.
++ */
++static int file_overwrite(const char *file_name, const char *data, size_t size)
++{
++    struct stat st;
++    char *old = NULL;
++    int fd;
++    int r;
++
++    fd = open(file_name, O_RDWR);
++    if (fd == -1)
++        return -1;
++
++    r = fstat(fd, &st);
++    if (r == 0) {
++        old = xmalloc(st.st_size + 1);
++        if (read(fd, old, st.st_size) != st.st_size
++                || set_room_aside(fd, st.st_size, size) != 0)
++            r = -1;
++    }
++    if (r == 0) {
++        r = write_from_start(fd, data, size);
++        if (r == -1)
++            write_from_start(fd, old, st.st_size);
++    }
++
++    free(old);
++    if (close(fd) == -1)
++        r = -1;
++    return r;
++}
++
+ /* Give a file new content. If that fails, the reason is in errno and the file
+  * is what it was before.
+  */
+ int file_replace(const char *file_name, const char *data, size_t size)
+ {
+-    char *new_name;
++    struct stat st;
++    char *path;
++    char *new_path;
+     int fd;
+-    int r;
+     int error = 0;
+ 
+-    sprintf_alloc(&new_name, "%s.new", file_name);
++    /* A link stays one. */
++    path = realpath(file_name, NULL);
++    if (!path)
++        path = xstrdup(file_name);
++    sprintf_alloc(&new_path, "%s.new", path);
+ 
+-    fd = open(new_name, O_WRONLY | O_CREAT | O_TRUNC, 0666);
++    fd = open(new_path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+     if (fd == -1) {
+         error = errno;
+-        goto cleanup;
+-    }
+-
+-    r = write_all(fd, data, size);
+-    if (r == -1)
+-        error = errno;
+-
+-    r = close(fd);
+-    if (r == -1 && !error)
+-        error = errno;
+-
+-    if (!error) {
+-        r = rename(new_name, file_name);
+-        if (r == -1)
++    } else {
++        if (write_all(fd, data, size) == -1)
++            error = errno;
++        if (stat(path, &st) == 0 && fchmod(fd, st.st_mode & 07777) == -1 && !error)
++            error = errno;
++        if (close(fd) == -1 && !error)
+             error = errno;
++        if (!error && rename(new_path, path) == -1)
++            error = errno;
++        if (error)
++            unlink(new_path);
+     }
+ 
+-    if (error)
+-        unlink(new_name);
++    /* On a full disk there may be no room for a second copy, while the new
++     * content is no larger than the old one.
++     */
++    if (error && file_overwrite(path, data, size) == 0)
++        error = 0;
+ 
+- cleanup:
+-    free(new_name);
++    free(new_path);
++    free(path);
+     errno = error;
+     return error ? -1 : 0;
+ }
+diff --git a/libopkg/opkg_cmd.c b/libopkg/opkg_cmd.c
+index 5d23b62..1ef11d0 100644
+--- a/libopkg/opkg_cmd.c
++++ b/libopkg/opkg_cmd.c
+@@ -65,17 +65,23 @@ static void print_pkg(pkg_t * pkg)
+ 
+ int opkg_state_changed;
+ 
+-static void write_status_files_if_changed(void)
++static int write_status_files_if_changed(void)
+ {
++    int err = 0;
++
+     if (opkg_state_changed && !opkg_config->noaction) {
+         opkg_msg(INFO, "Writing status file.\n");
+-        opkg_conf_write_status_files();
+-        pkg_write_changed_filelists();
++        if (opkg_conf_write_status_files() != 0)
++            err = -1;
++        if (pkg_write_changed_filelists() != 0)
++            err = -1;
+         if (!opkg_config->offline_root)
+             sync();
+     } else {
+         opkg_msg(DEBUG, "Nothing to be done.\n");
+     }
++
++    return err;
+ }
+ 
+ static void sigint_handler(int sig)
+@@ -429,7 +435,8 @@ static int opkg_install_cmd(int argc, char **argv)
+     if (r != 0)
+         err = -1;
+ 
+-    write_status_files_if_changed();
++    if (write_status_files_if_changed() != 0)
++        err = -1;
+ 
+     return err;
+ }
+@@ -449,7 +456,8 @@ static int opkg_upgrade_cmd(int argc, char **argv)
+     if (r != 0)
+         err = -1;
+ 
+-    write_status_files_if_changed();
++    if (write_status_files_if_changed() != 0)
++        err = -1;
+ 
+     return err;
+ }
+@@ -474,7 +482,8 @@ static int opkg_distupgrade_cmd(int argc, char **argv)
+     if (r != 0)
+         err = -1;
+ 
+-    write_status_files_if_changed();
++    if (write_status_files_if_changed() != 0)
++        err = -1;
+ #endif
+     return err;
+ }
+@@ -759,7 +768,8 @@ static int opkg_configure_cmd(int argc, char **argv)
+ 
+     err = opkg_configure_packages(pkg_name);
+ 
+-    write_status_files_if_changed();
++    if (write_status_files_if_changed() != 0)
++        err = -1;
+ 
+     return err;
+ }
+@@ -781,7 +791,8 @@ static int opkg_remove_cmd(int argc, char **argv)
+ 
+     err = opkg_solver_remove(argc, argv);
+ 
+-    write_status_files_if_changed();
++    if (write_status_files_if_changed() != 0)
++        err = -1;
+     return err;
+ }
+ 
+@@ -859,8 +870,7 @@ static int opkg_flag_cmd(int argc, char **argv)
+                  flags);
+     }
+ 
+-    write_status_files_if_changed();
+-    return 0;
++    return write_status_files_if_changed();
+ }
+ 
+ static int opkg_files_cmd(int argc, char **argv)
+diff --git a/libopkg/opkg_conf.c b/libopkg/opkg_conf.c
+index 2b4814c..e62dede 100644
+--- a/libopkg/opkg_conf.c
++++ b/libopkg/opkg_conf.c
+@@ -561,9 +561,9 @@ int opkg_conf_write_status_files(void)
+     list_for_each_entry(iter, &opkg_config->pkg_dest_list.head, node) {
+         dest = (pkg_dest_t *) iter->data;
+ 
+-        dest->status_fp = fopen(dest->status_file_name, "w");
+-        if (dest->status_fp == NULL && errno != EROFS) {
+-            opkg_perror(ERROR, "Can't open status file %s",
++        dest->status_fp = open_memstream(&dest->status_data, &dest->status_size);
++        if (dest->status_fp == NULL) {
++            opkg_perror(ERROR, "Can't compose status file %s",
+                         dest->status_file_name);
+             ret = -1;
+         }
+@@ -598,10 +598,15 @@ int opkg_conf_write_status_files(void)
+         dest = (pkg_dest_t *) iter->data;
+         if (dest->status_fp) {
+             r = fclose(dest->status_fp);
+-            if (r == EOF) {
+-                opkg_perror(ERROR, "Couldn't close %s", dest->status_file_name);
++            if (r == 0)
++                r = file_replace(dest->status_file_name, dest->status_data,
++                                 dest->status_size);
++            if (r != 0 && errno != EROFS) {
++                opkg_perror(ERROR, "Couldn't write status file %s",
++                            dest->status_file_name);
+                 ret = -1;
+             }
++            free(dest->status_data);
+         }
+     }
+ 
+diff --git a/libopkg/pkg_dest.h b/libopkg/pkg_dest.h
+index f797f91..7402a2a 100644
+--- a/libopkg/pkg_dest.h
++++ b/libopkg/pkg_dest.h
+@@ -34,6 +34,8 @@ struct pkg_dest {
+     char *info_dir;
+     char *status_file_name;
+     FILE *status_fp;
++    char *status_data;
++    size_t status_size;
+ };
+ 
+ int pkg_dest_init(pkg_dest_t * dest, const char *name,
+diff --git a/tests/Makefile b/tests/Makefile
+index 8f04597..46e7366 100644
+--- a/tests/Makefile
++++ b/tests/Makefile
+@@ -99,6 +99,9 @@ REGRESSION_TESTS := core/01_install.py \
+ 		    regress/issue13758.py \
+ 		    misc/data_does_not_fit.py \
+ 		    misc/filelist_does_not_fit.py \
++		    misc/filelist_does_not_grow.py \
++		    misc/status_does_not_fit.py \
++		    misc/status_not_written_over.py \
+ 		    regress/issue14178.py \
+ 		    regress/issue14459.py \
+ 		    misc/filehash.py \
+diff --git a/tests/misc/filelist_does_not_grow.py b/tests/misc/filelist_does_not_grow.py
+new file mode 100755
+index 0000000..f5f18ff
+--- /dev/null
++++ b/tests/misc/filelist_does_not_grow.py
+@@ -0,0 +1,53 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# The list of the files of a package is written before they are unpacked, and
++# once more when their modes are known. That needs no more room, so there is no
++# error if all files are there.
++
++import os
++import opk, cfg, opkgcl
++
++opk.mount_root("tmpfs", "size=2m")
++opk.regress_init()
++
++filler = "{}/filler".format(cfg.offline_root)
++names = ["a-file-with-a-rather-long-name-{:04d}".format(i) for i in range(1500)]
++
++
++def write_package(version, files):
++    for name in files:
++        open(name, "w").close()
++    opk.Opk(Package="a", Version=version).write(data_files=files)
++
++
++write_package("1.0", ["old"])
++write_package("2.0", names)
++
++refused = 0
++for blocks in range(64):
++    opkgcl.remove("a")
++    if opkgcl.install("a_1.0_all.opk") != 0:
++        opk.fail("Version 1.0 failed to install.")
++
++    f = os.statvfs(cfg.offline_root)
++    with open(filler, "wb") as disk:
++        disk.write(bytes((f.f_bfree - blocks) * f.f_frsize))
++    (status, output) = opkgcl.opkgcl("--force-postinstall install a_2.0_all.opk")
++    os.unlink(filler)
++
++    if not all(os.path.exists(os.path.join(cfg.offline_root, name)) for name in names):
++        if status == 0:
++            opk.fail("{} blocks: files are missing, but opkg reports no error.".format(blocks))
++        refused += 1
++        continue
++
++    if status != 0 or os.strerror(28) in output:
++        opk.fail("{} blocks: all files are there, but opkg reports an error:\n{}".format(blocks, output))
++    listed = opkgcl.opkgcl("files a")[1]
++    if not all("/{}\n".format(name) in listed for name in names):
++        opk.fail("{} blocks: files are not in the list.".format(blocks))
++    break
++
++if not refused or not opkgcl.is_installed("a", "2.0"):
++    opk.fail("Version 2.0 was installed on a full disk, or on none.")
+diff --git a/tests/misc/status_does_not_fit.py b/tests/misc/status_does_not_fit.py
+new file mode 100755
+index 0000000..705dbbf
+--- /dev/null
++++ b/tests/misc/status_does_not_fit.py
+@@ -0,0 +1,67 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# If the status file does not fit on the disk, the old one stays as it is.
++
++import os
++import opk, cfg, opkgcl
++
++opk.regress_init()
++
++status_file = "{}{}/lib/opkg/status".format(cfg.offline_root, os.environ["VARDIR"])
++
++# The status file takes over what a package suggests. With both packages it is
++# larger than everything else opkg writes.
++suggests = ", ".join("package-{:010d}".format(i) for i in range(2000))
++
++o = opk.OpkGroup()
++o.add(Package="a", Version="1.0", Suggests=suggests)
++o.add(Package="b", Version="1.0", Suggests=suggests)
++o.write_opk()
++o.write_list()
++
++opkgcl.update()
++opkgcl.install("a")
++if not opkgcl.is_installed("a", "1.0"):
++    opk.fail("Package 'a' failed to install.")
++
++os.chmod(status_file, 0o640)
++with open(status_file) as f:
++    old_status = f.read()
++
++opkgcl.limit_file_size(128)
++(status, output) = opkgcl.opkgcl("install b")
++opkgcl.limit_file_size()
++
++if status == 0:
++    opk.fail("The status file does not fit, but the install ended without an error.")
++if status_file.split("/")[-1] not in output or os.strerror(27) not in output:
++    opk.fail("The output does not say that the status file does not fit:\n" + output)
++with open(status_file) as f:
++    if f.read() != old_status:
++        opk.fail("The old status file was not kept.")
++if os.path.exists(status_file + ".new"):
++    opk.fail("The incomplete status file was left behind.")
++
++if opkgcl.install("b") != 0 or not opkgcl.is_installed("b", "1.0"):
++    opk.fail("Package 'b' failed to install.")
++if not opkgcl.is_installed("a", "1.0"):
++    opk.fail("Package 'a' got lost.")
++if os.stat(status_file).st_mode & 0o777 != 0o640:
++    opk.fail("The mode of the status file changed.")
++
++# If there is no room for a second copy, the new content goes over the old one.
++os.mkdir(status_file + ".new")
++if opkgcl.remove("b") != 0 or opkgcl.is_installed("b") or not opkgcl.is_installed("a", "1.0"):
++    opk.fail("The status file was not written in its place.")
++if opkgcl.remove("a") != 0 or os.path.getsize(status_file) != 0:
++    opk.fail("The status file was not emptied in its place.")
++os.rmdir(status_file + ".new")
++
++# A link stays one.
++os.rename(status_file, status_file + ".elsewhere")
++os.symlink("status.elsewhere", status_file)
++if opkgcl.install("b") != 0 or not opkgcl.is_installed("b", "1.0"):
++    opk.fail("Package 'b' failed to install.")
++if not os.path.islink(status_file):
++    opk.fail("The link to the status file was replaced.")
+diff --git a/tests/misc/status_not_written_over.py b/tests/misc/status_not_written_over.py
+new file mode 100755
+index 0000000..e85d69a
+--- /dev/null
++++ b/tests/misc/status_not_written_over.py
+@@ -0,0 +1,38 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# Some file systems, such as UBIFS and JFFS2, need new room for writing over a
++# file and cannot set it aside. If the disk is full there, the status file stays
++# as it is. ramfs cannot set room aside either.
++
++import os
++import opk, cfg, opkgcl
++
++opk.mount_root("ramfs")
++opk.regress_init()
++
++status_file = "{}{}/lib/opkg/status".format(cfg.offline_root, os.environ["VARDIR"])
++
++o = opk.OpkGroup()
++o.add(Package="a")
++o.add(Package="b")
++o.write_opk()
++o.write_list()
++
++opkgcl.update()
++opkgcl.install("a b")
++with open(status_file) as f:
++    old_status = f.read()
++
++# There is no room for a second copy.
++os.mkdir(status_file + ".new")
++(status, output) = opkgcl.opkgcl("remove b")
++with open(status_file) as f:
++    if f.read() != old_status:
++        opk.fail("The status file was written over.")
++if status == 0 or "Couldn't write status file" not in output:
++    opk.fail("The status file was not written, but opkg does not say so:\n" + output)
++os.rmdir(status_file + ".new")
++
++if opkgcl.remove("b") != 0 or opkgcl.is_installed("b") or not opkgcl.is_installed("a"):
++    opk.fail("Package 'b' was not removed once there was room again.")
+diff --git a/tests/opk.py b/tests/opk.py
+index c2f2a86..c4ab586 100644
+--- a/tests/opk.py
++++ b/tests/opk.py
+@@ -4,6 +4,7 @@ import hashlib
+ import os
+ import os.path
+ import stat
++import subprocess
+ import sys
+ import tarfile
+ from pathlib import Path
+@@ -192,6 +193,26 @@ class OpkGroup:
+             o.write(tar_not_ar=tar_not_ar, compression=compression)
+ 
+ 
++def mount_root(fstype, options='mode=755'):
++    """Start this test again with a file system of its own as the offline root.
++    If none can be mounted, the test ends here.
++    """
++    if 'OPKG_TEST_MOUNTED' in os.environ:
++        return
++    os.environ['OPKG_TEST_MOUNTED'] = fstype
++    os.makedirs(cfg.offline_root, exist_ok=True)
++    command = ['unshare', '--map-root-user', '--mount', 'sh', '-c',
++               'mount -t {} -o {} none {} && exec "$@"'.format(
++                   fstype, options, cfg.offline_root), 'sh']
++    try:
++        r = subprocess.run(command + ['true'], stderr=subprocess.DEVNULL)
++    except FileNotFoundError:
++        sys.exit(0)
++    if r.returncode != 0:
++        sys.exit(0)
++    os.execvp(command[0], command + [sys.executable] + sys.argv)
++
++
+ def fail(msg):
+     print('%s: Test failed: %s' % (__appname, msg))
+     exit(-1)

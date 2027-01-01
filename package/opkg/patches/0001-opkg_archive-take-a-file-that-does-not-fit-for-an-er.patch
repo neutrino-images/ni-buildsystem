@@ -1,0 +1,162 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: developers <developers@tuxbox-neutrino.org>
+Date: Wed, 23 Dec 2026 18:25:20 +0100
+Subject: [PATCH 01/18] opkg_archive: take a file that does not fit for an
+ error
+
+libarchive reports whatever goes wrong while it writes to the disk as a
+warning. opkg prints it and goes on: a package that ran out of space
+counts as installed although its files are cut short, and opkg ends
+with 0.
+
+Take ENOSPC, EDQUOT, EFBIG, EROFS and EIO for errors, name the reason and
+remove the file that is cut short, as it only takes room. An owner or a
+mode that cannot be set stays a warning.
+
+Upstream-Status: Pending
+
+Authored with AI assistance
+
+Adapted to opkg 0.8.0 for neutrino-images: it includes <libgen.h> between the
+headers, the two new ones are added around it.
+
+---
+ libopkg/opkg_archive.c          | 22 +++++++++++++++++++++
+ tests/Makefile                  |  1 +
+ tests/misc/data_does_not_fit.py | 35 +++++++++++++++++++++++++++++++++
+ tests/opkgcl.py                 | 10 ++++++++++
+ 4 files changed, 68 insertions(+)
+ create mode 100755 tests/misc/data_does_not_fit.py
+
+diff --git a/libopkg/opkg_archive.c b/libopkg/opkg_archive.c
+index 23575b1..95bc35b 100644
+--- a/libopkg/opkg_archive.c
++++ b/libopkg/opkg_archive.c
+@@ -20,10 +20,12 @@
+ 
+ #include <archive.h>
+ #include <archive_entry.h>
++#include <errno.h>
+ #include <libgen.h>
+ #include <stdlib.h>
+ #include <stdio.h>
+ #include <string.h>
++#include <unistd.h>
+ 
+ #include "opkg_conf.h"
+ #include "opkg_message.h"
+@@ -412,6 +414,17 @@ static void print_paths(struct archive_entry *entry)
+ 
+ }
+ 
++/* Whether an entry is not on the disk as it should be because the storage did
++ * not take it. libarchive reports whatever goes wrong while it writes to the
++ * disk as a warning, a file that is cut short as well as an owner that cannot
++ * be set.
++ */
++static int is_storage_error(int error)
++{
++    return error == ENOSPC || error == EDQUOT || error == EFBIG || error == EROFS
++            || error == EIO;
++}
++
+ /* Extract an entry to disk, returns 0 on success or <0 on error. */
+ static int extract_entry(struct archive *a, struct archive_entry *entry,
+                          struct archive *disk)
+@@ -426,6 +439,15 @@ static int extract_entry(struct archive *a, struct archive_entry *entry,
+         break;
+ 
+     case ARCHIVE_WARN:
++        if (is_storage_error(archive_errno(a))) {
++            opkg_msg(ERROR, "Failed to extract archive entry '%s': %s: %s (errno=%d)\n",
++                     archive_entry_pathname(entry), archive_error_string(a),
++                     strerror(archive_errno(a)), archive_errno(a));
++            /* What was written is of no use, but takes room. */
++            if (archive_entry_filetype(entry) == AE_IFREG)
++                unlink(archive_entry_pathname(entry));
++            return -1;
++        }
+         opkg_msg(NOTICE, "Warning when extracting archive entry '%s': %s (errno=%d)\n",
+                  archive_entry_pathname(entry), archive_error_string(a),
+                  archive_errno(a));
+diff --git a/tests/Makefile b/tests/Makefile
+index 15d58fb..3b41dac 100644
+--- a/tests/Makefile
++++ b/tests/Makefile
+@@ -97,6 +97,7 @@ REGRESSION_TESTS := core/01_install.py \
+ 		    regress/issue11826.py \
+ 		    regress/issue13574.py \
+ 		    regress/issue13758.py \
++		    misc/data_does_not_fit.py \
+ 		    regress/issue14178.py \
+ 		    regress/issue14459.py \
+ 		    misc/filehash.py \
+diff --git a/tests/misc/data_does_not_fit.py b/tests/misc/data_does_not_fit.py
+new file mode 100755
+index 0000000..6224abd
+--- /dev/null
++++ b/tests/misc/data_does_not_fit.py
+@@ -0,0 +1,35 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# A file that is cut short because the disk is full makes the install fail.
++
++import os
++import opk, cfg, opkgcl
++
++opk.regress_init()
++
++with open("large", "wb") as f:
++    f.truncate(1024 * 1024)
++with open("small", "w") as f:
++    f.write("small")
++
++o = opk.OpkGroup()
++a = opk.Opk(Package="a", Version="1.0")
++a.write(data_files=["large", "small"])
++o.addOpk(a)
++o.write_list()
++
++opkgcl.update()
++
++opkgcl.limit_file_size(64)
++(status, output) = opkgcl.opkgcl("install a")
++opkgcl.limit_file_size()
++
++if status == 0:
++    opk.fail("Package 'a' does not fit, but its install ended without an error.")
++if "large" not in output or os.strerror(27) not in output:
++    opk.fail("The output does not say which file does not fit and why:\n" + output)
++if opkgcl.is_installed("a"):
++    opk.fail("Package 'a' does not fit, but reports as installed.")
++if os.path.exists("{}/large".format(cfg.offline_root)):
++    opk.fail("The file that does not fit was left behind cut short.")
+diff --git a/tests/opkgcl.py b/tests/opkgcl.py
+index cb71da8..1dc3eba 100755
+--- a/tests/opkgcl.py
++++ b/tests/opkgcl.py
+@@ -7,6 +7,7 @@ import cfg
+ 
+ debug_opkg_cmds = bool(os.environ.get('DEBUG_OPKG_CMDS') or False)
+ vardir = os.environ['VARDIR']
++unlimited_opkgcl = cfg.opkgcl
+ 
+ 
+ def opkgcl(opkg_args):
+@@ -23,6 +24,15 @@ def opkgcl(opkg_args):
+     return (status, stdout_data.decode('utf-8'))
+ 
+ 
++def limit_file_size(blocks=None):
++    """Let every file opkg writes end at this many blocks of 512 bytes, so that
++    a longer one fails like on a full disk. Without a number the limit is off.
++    """
++    cfg.opkgcl = unlimited_opkgcl
++    if blocks is not None:
++        cfg.opkgcl = "trap '' XFSZ; ulimit -f {}; {}".format(blocks, unlimited_opkgcl)
++
++
+ def distupgrade(params=None, flags=''):
+     if params:
+         return opkgcl('{} --force-postinstall dist-upgrade {}'.format(flags, params))[0]

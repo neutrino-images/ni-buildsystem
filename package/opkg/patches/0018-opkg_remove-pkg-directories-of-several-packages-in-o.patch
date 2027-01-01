@@ -1,0 +1,212 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: vanhofen <vanhofen@gmx.de>
+Date: Fri, 1 Jan 2027 18:08:05 +0100
+Subject: [PATCH 18/18] opkg_remove, pkg: directories of several packages in
+ opkg 0.8.0
+
+opkg 0.8.0 lets several packages have a directory, but its file hash
+names only the last of them, and the count of the packages that have a
+directory is taken once, at the start of a run. So:
+
+- The list of a package that lost a file to another one was written
+  without the directories the other one has as well. Removing the first
+  package then left them behind. pkg_write_filelist() now keeps the
+  directories the package still lists.
+- Removing two packages that share a directory in one run left it, as
+  the count was not lowered for the first one and the second one no
+  longer owned it. The count is lowered now; at one or none (a package
+  installed in the same run) the directory goes, once it is empty. One
+  that nobody counts and that is not the package's own, as one that
+  was there before a failed install, stays.
+
+The tests of failed_upgrade.py and half_installed.py are adjusted: the
+first one cleans up what the test before it left, and opkg 0.8.0 says
+"Couldn't find anything to satisfy" for an unknown package.
+
+Upstream-Status: Pending
+---
+ libopkg/opkg_remove.c        | 66 +++++++++++++-----------------------
+ libopkg/pkg.c                | 18 ++++++++++
+ libopkg/pkg_hash.c           |  7 ++++
+ libopkg/pkg_hash.h           |  1 +
+ tests/misc/failed_upgrade.py |  1 +
+ tests/misc/half_installed.py |  4 ++-
+ 6 files changed, 54 insertions(+), 43 deletions(-)
+
+diff --git a/libopkg/opkg_remove.c b/libopkg/opkg_remove.c
+index e228072..f92886d 100644
+--- a/libopkg/opkg_remove.c
++++ b/libopkg/opkg_remove.c
+@@ -68,55 +68,37 @@ void remove_data_files(pkg_t * pkg)
+         file_name = file_info->path;
+ 
+         owner = file_hash_get_file_owner(file_name);
+-        if (owner != pkg)
+-            /* File may have been claimed by another package. */
+-            continue;
+ 
+-        if (file_is_dir(file_name)) {
+-            /*
+-               Ensure that the directory is marked for deletion only if
+-               no other installed package is using that directory.
+-             */
+-            if (dir_hash_get_ref_count(file_name) == 1)
+-            {
+-                str_list_append(&installed_dirs, file_name);
++        /* A directory, or a symlink to one, can belong to several packages,
++         * while the file hash names only the last one. The count of the
++         * packages that have it tells whether it goes with this one: at one
++         * or none (a package of this run), it is removed once empty. Otherwise
++         * it stays, with one package less, so that it goes with the last one
++         * of them, in this run or a later one.
++         */
++        if (file_is_dir(file_name) || file_is_symlink_to_dir(file_name)) {
++            /* Not counted and not this package's: it was there before, or
++             * another package of this run has it. */
++            if (owner != pkg && dir_hash_get_ref_count(file_name) == 0)
++                continue;
++            if (dir_hash_get_ref_count(file_name) <= 1) {
++                if (file_is_dir(file_name))
++                    str_list_append(&installed_dirs, file_name);
++                else
++                    str_list_append(&installed_dirs_symlinks, file_name);
+                 dir_hash_remove(file_name);
++            } else {
++                dir_hash_sub_ref_count(file_name);
+             }
+-            else
+-            {
+-                /* directory should get a new owner in the file hash*/
++            if (owner == pkg)
+                 file_hash_remove(file_name);
+-            }
+             continue;
+-        } else if (file_is_symlink(file_name)) {
+-            char *link_target;
+-            struct stat target_stat;
+-
+-            link_target = realpath(file_name, NULL);
+-            if (link_target) {
+-                if ((xlstat(link_target, &target_stat) == 0) && S_ISDIR(target_stat.st_mode)) {
+-                    /*
+-                     * Ensure that the symlink is marked for deletion
+-                     * only if no other installed package uses that symlink.
+-                     */
+-                    if (dir_hash_get_ref_count(file_name) == 1)
+-                    {
+-                        str_list_append(&installed_dirs_symlinks, file_name);
+-                        dir_hash_remove(file_name);
+-                    }
+-                    else
+-                    {
+-                        /* directory should get a new owner in the file hash*/
+-                        file_hash_remove(file_name);
+-                    }
+-
+-                    free(link_target);
+-                    continue;
+-                }
+-                free(link_target);
+-            }
+         }
+ 
++        if (owner != pkg)
++            /* File may have been claimed by another package. */
++            continue;
++
+         conffile = pkg_get_conffile(pkg, file_name + rootdirlen);
+         if (conffile) {
+             if (conffile_has_been_modified(conffile)) {
+diff --git a/libopkg/pkg.c b/libopkg/pkg.c
+index d5b5170..8667023 100644
+--- a/libopkg/pkg.c
++++ b/libopkg/pkg.c
+@@ -1555,6 +1555,8 @@ static void pkg_write_filelist_helper(const char *key, void *entry_,
+ int pkg_write_filelist(pkg_t * pkg)
+ {
+     struct pkg_write_filelist_data data;
++    file_list_t *files;
++    file_list_elt_t *iter;
+     char *list_file_name;
+     char *list = NULL;
+     size_t size = 0;
+@@ -1576,6 +1578,22 @@ int pkg_write_filelist(pkg_t * pkg)
+     hash_table_foreach(&opkg_config->file_hash, pkg_write_filelist_helper,
+                        &data);
+ 
++    /* A directory can belong to several packages, while the file hash names
++     * only the last one; it stays in the list of this one, too.
++     */
++    files = pkg_get_installed_files(pkg);
++    for (iter = file_list_first(files); iter; iter = file_list_next(files, iter)) {
++        const char *path = ((file_info_t *)iter->data)->path;
++        size_t rootlen = opkg_config->offline_root ? strlen(opkg_config->offline_root) : 0;
++        if (file_hash_get_file_owner(path) == pkg
++                || !(file_is_dir(path) || file_is_symlink_to_dir(path)))
++            continue;
++        if (rootlen && strncmp(path, opkg_config->offline_root, rootlen) == 0)
++            path += rootlen;
++        pkg_write_filelist_helper(path, pkg, &data);
++    }
++    pkg_free_installed_files(pkg);
++
+     r = fclose(data.stream);
+     if (r == 0)
+         r = file_replace(list_file_name, list, size);
+diff --git a/libopkg/pkg_hash.c b/libopkg/pkg_hash.c
+index 26ae863..6c2daa3 100644
+--- a/libopkg/pkg_hash.c
++++ b/libopkg/pkg_hash.c
+@@ -985,6 +985,13 @@ void dir_hash_add_ref_count(const char* file_name)
+     hash_table_insert(&opkg_config->dir_hash, file_name, current_count);
+ }
+ 
++void dir_hash_sub_ref_count(const char* file_name)
++{
++    int* current_count = hash_table_get(&opkg_config->dir_hash, file_name);
++    if (current_count && *current_count > 0)
++        *current_count = *current_count - 1;
++}
++
+ void dir_hash_remove(const char* file_name)
+ {
+     int* current_count = hash_table_get(&opkg_config->dir_hash, file_name);
+diff --git a/libopkg/pkg_hash.h b/libopkg/pkg_hash.h
+index acac797..cb84ac0 100644
+--- a/libopkg/pkg_hash.h
++++ b/libopkg/pkg_hash.h
+@@ -68,6 +68,7 @@ void file_hash_set_file_owner(const char *file_name, pkg_t * pkg);
+ 
+ int dir_hash_get_ref_count(const char* file_name);
+ void dir_hash_add_ref_count(const char* file_name);
++void dir_hash_sub_ref_count(const char* file_name);
+ void dir_hash_remove(const char* file_name);
+ 
+ #ifdef __cplusplus
+diff --git a/tests/misc/failed_upgrade.py b/tests/misc/failed_upgrade.py
+index 05c634b..3106de0 100755
+--- a/tests/misc/failed_upgrade.py
++++ b/tests/misc/failed_upgrade.py
+@@ -55,6 +55,7 @@ def exists(name):
+ 
+ 
+ # Package 'b' has a file that a later version of package 'a' has, too.
++shutil.rmtree("a", ignore_errors=True)
+ os.makedirs("a/data")
+ with open("a/data/3", "w") as f:
+     f.write("b")
+diff --git a/tests/misc/half_installed.py b/tests/misc/half_installed.py
+index 6557c14..fa7b8bf 100755
+--- a/tests/misc/half_installed.py
++++ b/tests/misc/half_installed.py
+@@ -150,7 +150,9 @@ for command in ["install a", "upgrade a", "upgrade"]:
+     if output.count("Package a (1.0) is only half installed") != 1:
+         opk.fail("{}: opkg does not say once that 'a' is half installed:\n{}".format(command, output))
+ for name in ["a=3.0", "nobody-knows-it"]:
+-    if "Unknown package '{}'".format(name) not in opkgcl.opkgcl("install " + name)[1]:
++    output = opkgcl.opkgcl("install " + name)[1]
++    if "Unknown package '{}'".format(name) not in output \
++            and "Couldn't find anything to satisfy '{}'".format(name) not in output:
+         opk.fail("No feed has '{}', but opkg does not say so.".format(name))
+ if opkgcl.is_upgradable("a"):
+     opk.fail("No feed has package 'a', but it counts as upgradable.")

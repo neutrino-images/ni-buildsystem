@@ -1,0 +1,180 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: developers <developers@tuxbox-neutrino.org>
+Date: Thu, 24 Dec 2026 03:44:58 +0100
+Subject: [PATCH 13/18] opkg_download: do not stop at a part of a package
+
+If the download of a package is broken off, for instance because the disk
+is full, the part that arrived stays in the cache and takes up the room.
+The next run finds that its size is wrong, removes it and gives up. Only
+the run after that downloads the package again.
+
+Remove the part right away, as the download of a package never goes on
+with it. A run that is killed can still leave one, so do not take a file
+of the wrong size for the package but download that again.
+
+Upstream-Status: Pending
+
+Authored with AI assistance
+
+Adapted to opkg 0.8.0 for neutrino-images: it includes <sys/stat.h> already;
+the rest goes into the same places.
+
+---
+ libopkg/opkg_download.c           |  7 ++++
+ tests/Makefile                    |  1 +
+ tests/misc/download_broken_off.py | 58 +++++++++++++++++++++++++++++++
+ tests/opk.py                      | 19 ++++++++++
+ 4 files changed, 85 insertions(+)
+ create mode 100755 tests/misc/download_broken_off.py
+
+diff --git a/libopkg/opkg_download.c b/libopkg/opkg_download.c
+index 4086f83..34aca50 100644
+--- a/libopkg/opkg_download.c
++++ b/libopkg/opkg_download.c
+@@ -327,6 +327,7 @@ char *pkg_download_signature(pkg_t * pkg)
+ int opkg_download_pkg(pkg_t * pkg)
+ {
+     char *url;
++    struct stat st;
+     int err = 0;
+ 
+     url = get_pkg_url(pkg);
+@@ -335,6 +336,10 @@ int opkg_download_pkg(pkg_t * pkg)
+ 
+     pkg->local_filename = get_cache_location(url);
+ 
++    /* A run that was broken off can have left a part of it. */
++    if (stat(pkg->local_filename, &st) == 0 && st.st_size != pkg->size)
++        unlink(pkg->local_filename);
++
+     /* Check if valid package exists in cache */
+     err = pkg_verify(pkg);
+     if (err != 1)
+@@ -342,6 +347,8 @@ int opkg_download_pkg(pkg_t * pkg)
+ 
+     err = opkg_download_internal(url, pkg->local_filename, NULL, NULL, 1);
+     if (err) {
++        /* A part of it is of no use, but takes room. */
++        unlink(pkg->local_filename);
+ 	free(pkg->local_filename);
+ 	pkg->local_filename = NULL;
+         goto cleanup;
+diff --git a/tests/Makefile b/tests/Makefile
+index 16263d5..b19f68e 100644
+--- a/tests/Makefile
++++ b/tests/Makefile
+@@ -98,6 +98,7 @@ REGRESSION_TESTS := core/01_install.py \
+ 		    regress/issue13574.py \
+ 		    regress/issue13758.py \
+ 		    misc/data_does_not_fit.py \
++		    misc/download_broken_off.py \
+ 		    misc/failed_dependency.py \
+ 		    misc/failed_install.py \
+ 		    misc/failed_plan.py \
+diff --git a/tests/misc/download_broken_off.py b/tests/misc/download_broken_off.py
+new file mode 100755
+index 0000000..6c72f34
+--- /dev/null
++++ b/tests/misc/download_broken_off.py
+@@ -0,0 +1,58 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# If a package cannot be downloaded to the end, nothing of it is left in the cache.
++# A part that a run left there when it was killed does not stand in the way of the
++# next one, and neither does a package that has a new size in the feed.
++
++import os
++import random
++import opk, cfg, opkgcl
++
++opk.regress_init()
++
++conf_file = "{}{}/opkg/opkg.conf".format(cfg.offline_root, os.environ["SYSCONFDIR"])
++cache_dir = "{}{}/cache/opkg".format(cfg.offline_root, os.environ["VARDIR"])
++package = "a_1.0_all.opk"
++
++with open(conf_file, "w") as f:
++    f.write("arch all 1\nsrc test {}\n".format(opk.serve()))
++
++
++def cached():
++    return [os.path.join(cache_dir, name) for name in os.listdir(cache_dir) if name.endswith(package)]
++
++
++def check_install(what):
++    (status, output) = opkgcl.opkgcl("--force-postinstall install a")
++    if status != 0 or " * " in output or not opkgcl.is_installed("a"):
++        opk.fail("{}, and the next run did not install the package:\n{}".format(what, output))
++    opkgcl.remove("a")
++
++
++# Little data gets to the disk only when the file is closed.
++for size in [100, 1000000]:
++    with open("data", "wb") as f:
++        f.write(random.Random(1).randbytes(size))
++    a = opk.Opk(Package="a")
++    a.write(data_files=["data"])
++    o = opk.OpkGroup()
++    o.addOpk(a)
++    o.write_list()
++    opkgcl.update()
++
++    what = "{} bytes did not fit".format(size)
++    opkgcl.limit_file_size(0)
++    status = opkgcl.install("a")
++    opkgcl.limit_file_size()
++    if status == 0 or opkgcl.is_installed("a"):
++        opk.fail(what + ", but opkg reports no error.")
++    if cached():
++        opk.fail(what + ", but a part of them was left in the cache.")
++    check_install(what)
++
++    full = os.stat(package).st_size
++    for left in [0, full // 2, full + 1]:
++        [file] = cached()
++        os.truncate(file, left)
++        check_install("There were {} bytes in the cache instead of {}".format(left, full))
+diff --git a/tests/opk.py b/tests/opk.py
+index 57f4b9b..fde9ac2 100644
+--- a/tests/opk.py
++++ b/tests/opk.py
+@@ -1,12 +1,15 @@
+ # SPDX-License-Identifier: GPL-2.0-only
+ import errno
++import functools
+ import hashlib
++import http.server
+ import os
+ import os.path
+ import stat
+ import subprocess
+ import sys
+ import tarfile
++import threading
+ from pathlib import Path
+ 
+ import cfg
+@@ -221,6 +224,22 @@ def mount_root(fstype, options='mode=755'):
+     os.execvp(command[0], command + [sys.executable] + sys.argv)
+ 
+ 
++def serve():
++    """Serve the packages over http. Returns the address of the feed."""
++
++    class Handler(http.server.SimpleHTTPRequestHandler):
++        def log_message(self, *args):
++            pass
++
++    class Server(http.server.ThreadingHTTPServer):
++        def handle_error(self, *args):
++            """opkg breaks off if it cannot write."""
++
++    server = Server(('127.0.0.1', 0), functools.partial(Handler, directory=cfg.opkdir))
++    threading.Thread(target=server.serve_forever, daemon=True).start()
++    return 'http://127.0.0.1:{}'.format(server.server_port)
++
++
+ def fail(msg):
+     print('%s: Test failed: %s' % (__appname, msg))
+     exit(-1)

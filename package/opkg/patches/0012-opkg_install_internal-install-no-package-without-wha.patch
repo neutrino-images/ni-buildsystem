@@ -1,0 +1,459 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: developers <developers@tuxbox-neutrino.org>
+Date: Wed, 23 Dec 2026 20:11:11 +0100
+Subject: [PATCH 12/18] opkg_install_internal: install no package without what
+ it needs
+
+If a dependency fails to be installed, opkg goes on with the packages that
+need it. They are recorded as installed, so later runs say that they are up
+to date, and what is missing is never installed. This is what happens on a
+full disk, where a small package still finds room after a large one that it
+needs did not.
+
+Give up the packages that need a failed one, tell for each what it needs,
+and leave the installed versions of them as they are. The next attempt then
+installs all of it. If the package that was asked for is among them, end
+there, as the remaining ones are only installed for its sake. A package
+goes on without what it only recommends and, as for the solver, with any
+version of what is on hold. With --force-depends all is as before.
+
+If packages need each other, one of them is there first. Record it as half
+installed if the other one fails or is not reached any more, so the next
+attempt completes both.
+
+Look at the dependencies again after such a failure, too: if the first
+package of a command had failed for want of a library and the second one
+needed it, both were installed without the library.
+
+What a new version does not need any more is still removed before the
+packages are installed, as files may have moved from there. If the new
+version is given up, the old one lacks it until the next attempt.
+
+Upstream-Status: Pending
+
+Authored with AI assistance
+---
+ .../solvers/internal/opkg_install_internal.c  | 118 ++++++++-
+ tests/Makefile                                |   1 +
+ tests/misc/failed_dependency.py               | 231 ++++++++++++++++++
+ 3 files changed, 341 insertions(+), 9 deletions(-)
+ create mode 100755 tests/misc/failed_dependency.py
+
+diff --git a/libopkg/solvers/internal/opkg_install_internal.c b/libopkg/solvers/internal/opkg_install_internal.c
+index 44906f4..316844d 100644
+--- a/libopkg/solvers/internal/opkg_install_internal.c
++++ b/libopkg/solvers/internal/opkg_install_internal.c
+@@ -18,6 +18,7 @@
+ 
+ #include "opkg_install_internal.h"
+ #include "opkg_solver_internal.h"
++#include "pkg_depends_internal.h"
+ #include "pkg_depends.h"
+ #include "opkg_install.h"
+ #include "opkg_remove.h"
+@@ -88,6 +89,74 @@ void opkg_tell_half_installed(pkg_t *pkg)
+     free(version);
+ }
+ 
++/*
++ * Returns nonzero if what a dependency asks for is installed, or is one of pkgs
++ * that is not missing.
++ */
++static int is_dependency_met(const compound_depend_t *dependency, pkg_vec_t *pkgs, pkg_vec_t *missing)
++{
++    unsigned int i;
++    int met = 0;
++    pkg_vec_t *satisfiers = pkg_hash_fetch_satisfiers(dependency);
++
++    for (i = 0; i < satisfiers->len && !met; i++) {
++        pkg_t *pkg = satisfiers->pkgs[i];
++
++        met = is_installed(pkg)
++                || (pkg_vec_contains(pkgs, pkg) && !pkg_vec_contains(missing, pkg));
++    }
++    pkg_vec_free(satisfiers);
++
++    return met;
++}
++
++/*
++ * Some packages could not be installed. The ones of pkgs that need them are
++ * missing as well, and so are the ones that need these. If packages need each
++ * other, one of them may be there already: it is only half installed then.
++ */
++static void give_up_dependents(pkg_vec_t *pkgs, pkg_vec_t *missing)
++{
++    unsigned int i, before;
++    int j;
++
++    do {
++        before = missing->len;
++
++        for (i = 0; i < pkgs->len; i++) {
++            pkg_t *pkg = pkgs->pkgs[i];
++            int count = pkg->pre_depends_count + pkg->depends_count;
++
++            if (pkg->state_status == SS_INSTALLED || pkg_vec_contains(missing, pkg))
++                continue;
++
++            for (j = 0; j < count; j++) {
++                char *version, *needed;
++
++                if (pkg->depends[j].type == GREEDY_DEPEND
++                        || is_dependency_met(&pkg->depends[j], pkgs, missing))
++                    continue;
++
++                version = pkg_version_str_alloc(pkg);
++                needed = pkg_depend_str(pkg, j);
++                opkg_msg(ERROR,
++                         "Package %s (%s) is %s installed, as it needs %s.\n",
++                         pkg->name, version,
++                         is_installed(pkg) ? "only half" : "not", needed);
++                free(version);
++                free(needed);
++
++                if (is_installed(pkg)) {
++                    pkg->state_status = SS_HALF_INSTALLED;
++                    pkg->parent->state_status = SS_NOT_INSTALLED;
++                }
++                pkg_vec_insert(missing, pkg);
++                break;
++            }
++        }
++    } while (missing->len > before);
++}
++
+ static int opkg_prepare_install_by_name(const char *pkg_name, pkg_t **pkg)
+ {
+     int cmp;
+@@ -187,8 +256,9 @@ static int opkg_prepare_install_by_name(const char *pkg_name, pkg_t **pkg)
+ int opkg_execute_install(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pkg_vec_t *replacees, pkg_vec_t *orphans, int from_upgrade)
+ {
+     int r, errors = 0;
+-    unsigned int i;
++    unsigned int i, j;
+     pkg_t  *dependency;
++    pkg_vec_t *missing;
+ 
+     /* Add top level package to pkgs_to_install vector */
+     pkg_vec_insert(pkgs_to_install, pkg);
+@@ -200,20 +270,20 @@ int opkg_execute_install(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pkg_vec_t *repl
+     r = pkg_remove_installed(replacees);
+     if (r) {
+         pkg_remove_installed_replacees_unwind(replacees);
+-        opkg_keep_installed(pkg);
+-        return -1;
++        goto failed;
+     }
+ 
++    missing = pkg_vec_alloc();
++
+     /* Install packages */
+     for (i = 0; i < pkgs_to_install->len; i++) {
+         dependency = pkgs_to_install->pkgs[i];
+ 
+         /* Skip installation if
+          *  1) Package is already installed (A deps B & B depends on A. Both B and A are installed, so A's processing triggers an unecessary upgrade
+-         *  2) Package is unpacked, which means a circular dependency already installed it for us */
+-        if (dependency->state_status == SS_INSTALLED ||
+-                        /* Circular dependency has installed it for us */
+-                        dependency->state_status == SS_UNPACKED)
++         *  2) Package is unpacked, which means a circular dependency already installed it for us
++         *  3) Something the package needs could not be installed */
++        if (is_installed(dependency) || pkg_vec_contains(missing, dependency))
+             continue;
+ 
+         if (!opkg_config->download_only) {
+@@ -225,11 +295,41 @@ int opkg_execute_install(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pkg_vec_t *repl
+         if (dependency != pkg)
+             dependency->auto_installed = 1;
+         r = opkg_install_pkg(dependency, NULL);
+-        if (r < 0)
++        if (r < 0) {
+             errors++;
++            if (opkg_config->force_depends || opkg_config->download_only)
++                continue;
++
++            pkg_vec_insert(missing, dependency);
++            give_up_dependents(pkgs_to_install, missing);
++
++            /* The other packages are only there for the top level one. But an
++             * installed one may need one of them. */
++            if (pkg_vec_contains(missing, pkg)) {
++                for (j = i + 1; j < pkgs_to_install->len; j++) {
++                    if (!is_installed(pkgs_to_install->pkgs[j]))
++                        pkg_vec_insert(missing, pkgs_to_install->pkgs[j]);
++                }
++                give_up_dependents(pkgs_to_install, missing);
++                break;
++            }
++        }
++    }
++
++    pkg_vec_free(missing);
++
++    if (!errors)
++        return 0;
++
++failed:
++    for (i = 0; i < pkgs_to_install->len; i++) {
++        dependency = pkgs_to_install->pkgs[i];
++        if (!is_installed(dependency))
++            opkg_keep_installed(dependency);
+     }
++    internal_solver_forget_visits();
+ 
+-    return errors ? -1 : 0;
++    return -1;
+ }
+ 
+ int opkg_install_by_name(const char *pkg_name)
+diff --git a/tests/Makefile b/tests/Makefile
+index 52f215f..16263d5 100644
+--- a/tests/Makefile
++++ b/tests/Makefile
+@@ -98,6 +98,7 @@ REGRESSION_TESTS := core/01_install.py \
+ 		    regress/issue13574.py \
+ 		    regress/issue13758.py \
+ 		    misc/data_does_not_fit.py \
++		    misc/failed_dependency.py \
+ 		    misc/failed_install.py \
+ 		    misc/failed_plan.py \
+ 		    misc/failed_upgrade.py \
+diff --git a/tests/misc/failed_dependency.py b/tests/misc/failed_dependency.py
+new file mode 100755
+index 0000000..34deb35
+--- /dev/null
++++ b/tests/misc/failed_dependency.py
+@@ -0,0 +1,231 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# If something a package needs cannot be installed, the package is not installed
++# either, so the next attempt still installs all of it.
++
++import os
++import opk, cfg, opkgcl
++
++opk.regress_init()
++
++status_file = "{}{}/lib/opkg/status".format(cfg.offline_root, os.environ["VARDIR"])
++refused = "{}/refused".format(cfg.offline_root)
++
++
++def refuse(yes):
++    """Let the packages called bad… refuse to be installed, and the ones called
++    stuck… to be removed, or not.
++    """
++    if yes:
++        open(refused, "w").close()
++    elif os.path.exists(refused):
++        os.unlink(refused)
++
++
++def pkg(name, version="1.0", **control):
++    return dict(Package=name, Version=version, **control)
++
++
++def publish(*packages, large=None):
++    """Fill the feed. One of the packages can have a large file."""
++    with open("large", "wb") as f:
++        f.truncate(1024 * 1024)
++    o = opk.OpkGroup()
++    for control in packages:
++        a = opk.Opk(**control)
++        if control["Package"].startswith("bad"):
++            a.preinst = "#!/bin/sh\n[ ! -e {} ]\n".format(refused)
++        elif control["Package"].startswith("stuck"):
++            a.prerm = "#!/bin/sh\n[ ! -e {} ]\n".format(refused)
++        a.write(data_files=["large"] if control["Package"] == large else None)
++        o.addOpk(a)
++    o.write_list()
++    opkgcl.update()
++
++
++def check(what, expected):
++    """Compare the packages opkg knows with the expected ones. For each the version
++    will do, if it is to be installed.
++    """
++    names = []
++    if os.path.exists(status_file):
++        with open(status_file) as f:
++            names = [line.split()[1] for line in f if line.startswith("Package: ")]
++    found = {name: opkgcl.state(name) for name in names}
++    expected = {name: entry if " " in entry else entry + " install installed"
++                for name, entry in expected.items()}
++    if found != expected:
++        opk.fail("{}: there should be {}, but there is {}.".format(what, expected, found))
++
++
++def start(what, installed, *packages):
++    """Install these packages and nothing else, then fill the feed with others."""
++    refuse(False)
++    opkgcl.remove("'*'", "--force-depends")
++    publish(*installed)
++    for control in installed:
++        opkgcl.install(control["Package"])
++    check(what + ", start", {control["Package"]: control["Version"] for control in installed})
++    publish(*packages)
++    refuse(True)
++
++
++def attempt(what, command, first, second=None):
++    """Run a command, which has to fail, and again without the reason to."""
++    status, output = opkgcl.opkgcl("--force-postinstall " + command)
++    if status == 0:
++        opk.fail("{}: not all was installed, but opkg reports no error.".format(what))
++    check(what, first)
++    if second:
++        refuse(False)
++        if opkgcl.opkgcl("--force-postinstall " + command)[0] != 0:
++            opk.fail("{}: the second attempt failed, too.".format(what))
++        check(what + ", second attempt", second)
++    return output
++
++
++what = "new package"
++start(what, [], pkg("app", Depends="bad"), pkg("bad"))
++output = attempt(what, "install app", {}, {"app": "1.0", "bad": "1.0"})
++if "Package app (1.0) is not installed, as it needs bad." not in output:
++    opk.fail("{}: opkg does not say why 'app' is not installed.".format(what))
++if not opkgcl.is_autoinstalled("bad") or opkgcl.is_autoinstalled("app"):
++    opk.fail("{}: only 'bad' was installed automatically.".format(what))
++
++# Nothing else is fetched and installed in vain.
++what = "dependency of a dependency"
++start(what, [], pkg("app", Depends="between, last"), pkg("between", Depends="bad"), pkg("bad"),
++      pkg("last"))
++attempt(what, "install app", {}, {"app": "1.0", "between": "1.0", "bad": "1.0", "last": "1.0"})
++
++what = "circular dependency"
++start(what, [], pkg("app", Depends="bad, circle"), pkg("circle", Depends="app"), pkg("bad"))
++attempt(what, "install app", {}, {"app": "1.0", "circle": "1.0", "bad": "1.0"})
++
++# Of two packages that need each other one is there first.
++what = "circular dependency with the other order"
++start(what, [], pkg("app", Depends="circle"), pkg("circle", Depends="bad"),
++      pkg("bad", Depends="circle"))
++output = attempt(what, "install app", {"circle": "1.0 install half-installed"},
++                 {"app": "1.0", "circle": "1.0", "bad": "1.0"})
++if "Package circle (1.0) is only half installed, as it needs bad." not in output:
++    opk.fail("{}: opkg does not say why 'circle' is only half installed.".format(what))
++if not opkgcl.is_autoinstalled("circle"):
++    opk.fail("{}: 'circle' was installed automatically.".format(what))
++
++# The other one is still to come when it is known that 'app' cannot be installed.
++what = "circular dependency cut short"
++start(what, [], pkg("app", Depends="bad"), pkg("bad", Depends="circle"),
++      pkg("circle", Depends="partner"), pkg("partner", Depends="circle | bad"))
++output = attempt(what, "install app", {"circle": "1.0 install half-installed"},
++                 {"app": "1.0", "circle": "1.0", "partner": "1.0", "bad": "1.0"})
++if "Package circle (1.0) is only half installed, as it needs partner." not in output:
++    opk.fail("{}: opkg does not say why 'circle' is only half installed.".format(what))
++
++what = "upgrade with a circular dependency"
++start(what, [pkg("circle"), pkg("bad")],
++      pkg("circle", "2.0", Depends="bad (>= 2.0)"), pkg("bad", "2.0", Depends="circle (>= 2.0)"))
++attempt(what, "upgrade circle", {"circle": "2.0 install half-installed", "bad": "1.0"},
++        {"circle": "2.0", "bad": "2.0"})
++
++what = "Pre-Depends"
++start(what, [], pkg("app", **{"Pre-Depends": "bad"}), pkg("bad"))
++attempt(what, "install app", {}, {"app": "1.0", "bad": "1.0"})
++
++what = "virtual package"
++start(what, [], pkg("app", Depends="virtual"), pkg("bad", Provides="virtual"))
++attempt(what, "install app", {}, {"app": "1.0", "bad": "1.0"})
++
++what = "alternatives"
++start(what, [], pkg("app", Depends="bad | other"), pkg("bad"), pkg("other"))
++attempt(what, "install app", {}, {"app": "1.0", "bad": "1.0"})
++
++what = "installed version that is too old"
++start(what, [pkg("bad")], pkg("app", Depends="bad (>= 2.0)"), pkg("bad", "2.0"))
++output = attempt(what, "install app", {"bad": "1.0"}, {"app": "1.0", "bad": "2.0"})
++if "Package app (1.0) is not installed, as it needs bad (>= 2.0)." not in output:
++    opk.fail("{}: opkg does not say why 'app' is not installed.".format(what))
++
++for command in ["install app", "upgrade app", "upgrade"]:
++    what = command + " to a new version"
++    start(what, [pkg("app"), pkg("other")],
++          pkg("app", "2.0", Depends="bad"), pkg("bad"), pkg("other"))
++    attempt(what, command, {"app": "1.0", "other": "1.0"},
++            {"app": "2.0", "bad": "1.0", "other": "1.0"})
++
++for flag in ["", "--combine "]:
++    what = flag + "several packages"
++    start(what, [], pkg("app", Depends="bad"), pkg("app2", Depends="bad"), pkg("bad"), pkg("other"))
++    attempt(what, flag + "install app other app2", {"other": "1.0"},
++            {"app": "1.0", "app2": "1.0", "bad": "1.0", "other": "1.0"})
++
++    # What was found out for a package that failed does not hold for the next one.
++    what = flag + "package another one needs"
++    start(what, [], pkg("app", Depends="bad"), pkg("bad"), pkg("user", Depends="app"))
++    attempt(what, flag + "install app user", {}, {"app": "1.0", "bad": "1.0", "user": "1.0"})
++
++    what = flag + "package another one needs, which cannot take the place of the old one"
++    start(what, [pkg("stuck")], pkg("app", Replaces="stuck", Conflicts="stuck"),
++          pkg("user", Depends="app"))
++    attempt(what, flag + "install app user", {"stuck": "1.0"},
++            {"app": "1.0", "user": "1.0"})
++
++    what = flag + "upgrade of a package another one needs"
++    start(what, [pkg("bad"), pkg("app"), pkg("user")], pkg("app", "2.0", Depends="bad (>= 2.0)"),
++          pkg("bad", "2.0"), pkg("user", "2.0", Depends="app (>= 2.0)"))
++    attempt(what, flag + "upgrade app user", {"app": "1.0", "bad": "1.0", "user": "1.0"},
++            {"app": "2.0", "bad": "2.0", "user": "2.0"})
++
++# A package can do without a recommended one, and without what only that one
++# needs. All the rest is there: installed before, installed by now or to come.
++what = "recommended package"
++start(what, [pkg("there")],
++      pkg("app", Depends="first, absent | there, virtual, second, there (>= 1.0)", Recommends="extra"),
++      pkg("first", Recommends="bad"), pkg("second"), pkg("provider", Provides="virtual"),
++      pkg("extra", Depends="between"), pkg("between", Depends="bad, circle"),
++      pkg("circle", Depends="extra"), pkg("bad"), pkg("there"))
++attempt(what, "install app",
++        {"app": "1.0", "first": "1.0", "second": "1.0", "provider": "1.0", "there": "1.0"})
++
++what = "all there is of a virtual package"
++start(what, [], pkg("app", Depends="virtual *"), pkg("bad", Provides="virtual"))
++attempt(what, "install app", {"app": "1.0"})
++
++what = "installed version that is good enough"
++packages = [pkg("app", Depends="bad", Recommends="extra"), pkg("extra", Depends="bad (>= 2.0)"),
++            pkg("bad", "2.0")]
++start(what, [pkg("bad")], *packages)
++attempt(what, "install app", {"app": "1.0", "bad": "1.0"})
++
++what = "installed version on hold"
++start(what, [pkg("held")], pkg("app", Depends="between, bad"), pkg("bad"),
++      pkg("between", Depends="held (>= 2.0)"), pkg("held", "2.0"))
++opkgcl.flag_hold("held")
++attempt(what, "install app", {"held": "1.0", "between": "1.0"},
++        {"held": "1.0", "between": "1.0", "app": "1.0", "bad": "1.0"})
++opkgcl.opkgcl("flag ok held")
++
++what = "installed version that is damaged"
++start(what, [pkg("bad")], *packages)
++publish(*packages, large="bad")
++refuse(False)
++opkgcl.limit_file_size(64)
++status = opkgcl.install("app")
++opkgcl.limit_file_size()
++if status == 0 or opkgcl.state("bad") != "1.0 install half-installed":
++    opk.fail("{}: the record of 'bad' is {}.".format(what, opkgcl.state("bad")))
++if opkgcl.state("app"):
++    opk.fail("{}: the record of 'app' is {}.".format(what, opkgcl.state("app")))
++
++# The user can insist.
++what = "--force-depends"
++start(what, [], pkg("app", Depends="bad"), pkg("bad"))
++attempt(what, "--force-depends install app", {"app": "1.0"})
++
++what = "--download-only"
++start(what, [], pkg("fetched", Depends="gone"), pkg("gone"))
++os.unlink("gone_1.0_all.opk")
++output = attempt(what, "--download-only install fetched", {})
++if "fetched_1.0_all.opk" not in output:
++    opk.fail("{}: only 'gone' cannot be fetched.".format(what))

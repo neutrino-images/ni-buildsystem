@@ -1,0 +1,430 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: developers <developers@tuxbox-neutrino.org>
+Date: Wed, 23 Dec 2026 18:31:04 +0100
+Subject: [PATCH 02/18] opkg_install: write the list of files before the files
+
+The list of the files of a package is written after they are unpacked,
+and whether it went to the disk is not checked. An install that fills the
+disk leaves an empty list behind, so "opkg remove" frees nothing of the
+package.
+
+Write the list as the last step that can still be undone. If it does not
+fit, nothing was unpacked yet, and the list of the installed version
+stays as it is. The modes of the files are known only after they are
+unpacked, so the list is written once more then. It has a place for them
+from the start, so it does not get longer. If just the second attempt
+fails, the list without the modes is left, and it is tried again at the
+end.
+
+The names of the files come from the package by way of a temporary file.
+Check that it was written as a whole, as the list would be cut short
+without an error otherwise.
+
+Free the names after writing the list, and the empty list if reading the
+names fails.
+
+Upstream-Status: Pending
+
+Authored with AI assistance
+
+Adapted to opkg 0.8.0 for neutrino-images: its pkg_write_filelist_helper()
+writes the target of a symlink as a third field; the placeholder for an
+unknown mode and the list composed with open_memstream() go into that.
+
+---
+ libopkg/file_util.c                 | 57 +++++++++++++++++++
+ libopkg/file_util.h                 |  1 +
+ libopkg/opkg_install.c              | 27 +++++++--
+ libopkg/opkg_remove.c               | 10 ++--
+ libopkg/opkg_remove.h               |  2 +-
+ libopkg/pkg.c                       | 36 +++++++++---
+ tests/Makefile                      |  1 +
+ tests/misc/filelist_does_not_fit.py | 86 +++++++++++++++++++++++++++++
+ 8 files changed, 202 insertions(+), 18 deletions(-)
+ create mode 100755 tests/misc/filelist_does_not_fit.py
+
+diff --git a/libopkg/file_util.c b/libopkg/file_util.c
+index 050e4a7..261a415 100644
+--- a/libopkg/file_util.c
++++ b/libopkg/file_util.c
+@@ -567,6 +567,63 @@ int file_decompress(const char *in, const char *out)
+     return r;
+ }
+ 
++static int write_all(int fd, const char *data, size_t size)
++{
++    while (size > 0) {
++        ssize_t written = write(fd, data, size);
++        if (written == -1) {
++            if (errno == EINTR)
++                continue;
++            return -1;
++        }
++        data += written;
++        size -= written;
++    }
++
++    return 0;
++}
++
++/* Give a file new content. If that fails, the reason is in errno and the file
++ * is what it was before.
++ */
++int file_replace(const char *file_name, const char *data, size_t size)
++{
++    char *new_name;
++    int fd;
++    int r;
++    int error = 0;
++
++    sprintf_alloc(&new_name, "%s.new", file_name);
++
++    fd = open(new_name, O_WRONLY | O_CREAT | O_TRUNC, 0666);
++    if (fd == -1) {
++        error = errno;
++        goto cleanup;
++    }
++
++    r = write_all(fd, data, size);
++    if (r == -1)
++        error = errno;
++
++    r = close(fd);
++    if (r == -1 && !error)
++        error = errno;
++
++    if (!error) {
++        r = rename(new_name, file_name);
++        if (r == -1)
++            error = errno;
++    }
++
++    if (error)
++        unlink(new_name);
++
++ cleanup:
++    free(new_name);
++    errno = error;
++    return error ? -1 : 0;
++}
++
+ int file_gz_compress(const char *in)
+ {
+     char *in_gz;
+diff --git a/libopkg/file_util.h b/libopkg/file_util.h
+index 87d3944..d77baad 100644
+--- a/libopkg/file_util.h
++++ b/libopkg/file_util.h
+@@ -42,6 +42,7 @@ char *file_sha256sum_alloc(const char *file_name);
+ int rm_r(const char *path);
+ int file_decompress(const char *in, const char *out);
+ int file_gz_compress(const char *filename);
++int file_replace(const char *file_name, const char *data, size_t size);
+ 
+ /* Buffer size used for extracting files from archives. */
+ #define EXTRACT_BUFFER_LEN 0x8000
+diff --git a/libopkg/opkg_install.c b/libopkg/opkg_install.c
+index 354dc10..efc5abd 100644
+--- a/libopkg/opkg_install.c
++++ b/libopkg/opkg_install.c
+@@ -807,10 +807,12 @@ static int install_data_files(pkg_t * pkg)
+         return err;
+     }
+ 
++    /* Once more, as only now the modes of the files are known. If that fails,
++     * the list without them stays, and the flag has it written at the end.
++     */
++    pkg->state_flag |= SF_FILELIST_CHANGED;
+     opkg_msg(DEBUG, "Calling pkg_write_filelist.\n");
+-    err = pkg_write_filelist(pkg);
+-    if (err)
+-        return err;
++    pkg_write_filelist(pkg);
+ 
+     /* XXX: FEATURE: opkg should identify any files which existed
+      * before installation and which were overwritten, (see
+@@ -997,6 +999,20 @@ int opkg_install_pkg(pkg_t * pkg, pkg_t * old_pkg)
+     if (opkg_config->noaction)
+         return 0;
+ 
++    /* The list of the files goes to the disk before the files do, so whatever
++     * happens from here on, the package can be removed again. It takes the
++     * place of the list of the old version, which is kept in memory for the
++     * time being.
++     */
++    if (old_pkg)
++        pkg_get_installed_files(old_pkg);
++    err = pkg_write_filelist(pkg);
++    if (err) {
++        if (old_pkg)
++            pkg_free_installed_files(old_pkg);
++        goto UNWIND_PREINST_CONFIGURE;
++    }
++
+     /* point of no return: no unwinding after this */
+     if (old_pkg) {
+         old_pkg->state_want = SW_DEINSTALL;
+@@ -1017,8 +1033,11 @@ int opkg_install_pkg(pkg_t * pkg, pkg_t * old_pkg)
+         }
+ 
+         /* removing files from old package, to avoid ghost files */
+-        remove_data_files_and_list(old_pkg);
++        remove_data_files(old_pkg);
+         remove_maintainer_scripts(old_pkg);
++        if (old_pkg->dest != pkg->dest)
++            pkg_remove_installed_files_list(old_pkg);
++        pkg_free_installed_files(old_pkg);
+ 
+         /* maintain the "Auto-Installed: yes" flag */
+         pkg->auto_installed = old_pkg->auto_installed;
+diff --git a/libopkg/opkg_remove.c b/libopkg/opkg_remove.c
+index 5254388..d46623b 100644
+--- a/libopkg/opkg_remove.c
++++ b/libopkg/opkg_remove.c
+@@ -34,7 +34,7 @@
+ #include "sprintf_alloc.h"
+ #include "xfuncs.h"
+ 
+-void remove_data_files_and_list(pkg_t * pkg)
++void remove_data_files(pkg_t * pkg)
+ {
+     str_list_t installed_dirs, installed_dirs_symlinks;
+     str_list_elt_t *iter;
+@@ -168,7 +168,6 @@ void remove_data_files_and_list(pkg_t * pkg)
+     }
+ 
+     pkg_free_installed_files(pkg);
+-    pkg_remove_installed_files_list(pkg);
+ 
+     /* Don't print warning for dirs that are provided by other packages */
+     for (iter = str_list_first(&installed_dirs); iter;
+@@ -220,8 +219,8 @@ void remove_maintainer_scripts(pkg_t * pkg)
+         lastdot = strrchr(filename, '.');
+         *lastdot = '\0';
+         // Only delete files that match the package name (the glob may match files
+-        // with similar names)
+-        if (!strcmp(filename, pkg->name)) {
++        // with similar names). The list of the files is none of the scripts.
++        if (!strcmp(filename, pkg->name) && strcmp(lastdot + 1, "list")) {
+             opkg_msg(INFO, "Deleting %s.\n", globbuf.gl_pathv[i]);
+             unlink(globbuf.gl_pathv[i]);
+         }
+@@ -286,7 +285,8 @@ int opkg_remove_pkg(pkg_t * pkg)
+      * like a big pain, and I don't see that that should make a big
+      * difference, but for anyone who wants tighter compatibility,
+      * feel free to fix this. */
+-    remove_data_files_and_list(pkg);
++    remove_data_files(pkg);
++    pkg_remove_installed_files_list(pkg);
+ 
+     err = pkg_run_script(pkg, "postrm", "remove");
+ 
+diff --git a/libopkg/opkg_remove.h b/libopkg/opkg_remove.h
+index b731852..ba761f2 100644
+--- a/libopkg/opkg_remove.h
++++ b/libopkg/opkg_remove.h
+@@ -29,7 +29,7 @@ extern "C" {
+ #endif
+ 
+ int opkg_remove_pkg(pkg_t * pkg);
+-void remove_data_files_and_list(pkg_t * pkg);
++void remove_data_files(pkg_t * pkg);
+ void remove_maintainer_scripts(pkg_t * pkg);
+ 
+ #ifdef __cplusplus
+diff --git a/libopkg/pkg.c b/libopkg/pkg.c
+index 6b1bd8f..7cabf43 100644
+--- a/libopkg/pkg.c
++++ b/libopkg/pkg.c
+@@ -1177,13 +1177,17 @@ file_list_t *pkg_get_installed_files(pkg_t * pkg)
+             return pkg->installed_files;
+         }
+         err = pkg_extract_data_file_names_to_stream(pkg, list_file);
++        if (!err && fflush(list_file) != 0) {
++            opkg_perror(ERROR, "Failed to write %s", list_file_name);
++            err = -1;
++        }
+         if (err) {
+             opkg_msg(ERROR, "Error extracting file list from %s.\n",
+                      pkg->local_filename);
+             fclose(list_file);
+             unlink(list_file_name);
+             free(list_file_name);
+-            file_list_deinit(pkg->installed_files);
++            file_list_purge(pkg->installed_files);
+             pkg->installed_files = NULL;
+             return NULL;
+         }
+@@ -1488,12 +1492,15 @@ static void pkg_write_filelist_helper(const char *key, void *entry_,
+                 link_target = file_readlink_alloc(installed_file_name);
+         }
+ 
++        /* Keep the place for a mode that is not known yet, so the list does not
++         * get longer when it is written once more. Zero is read as not known.
++         */
+         if (link_target)
+             fprintf(data->stream, "%s\t%#03o\t%s\n", entry, (unsigned int)mode, link_target);
+         else if (mode)
+             fprintf(data->stream, "%s\t%#03o\n", entry, (unsigned int)mode);
+         else
+-            fprintf(data->stream, "%s\n", entry);
++            fprintf(data->stream, "%s\t0000000\n", entry);
+ 
+         free(entry);
+         free(link_target);
+@@ -1501,19 +1508,25 @@ static void pkg_write_filelist_helper(const char *key, void *entry_,
+     }
+ }
+ 
++/* Write the list of the files of a package. If that fails, a list that is there
++ * already stays as it is.
++ */
+ int pkg_write_filelist(pkg_t * pkg)
+ {
+     struct pkg_write_filelist_data data;
+     char *list_file_name;
++    char *list = NULL;
++    size_t size = 0;
++    int r;
+ 
+     sprintf_alloc(&list_file_name, "%s/%s.list", pkg->dest->info_dir,
+                   pkg->name);
+ 
+     opkg_msg(INFO, "Creating %s file for pkg %s.\n", list_file_name, pkg->name);
+ 
+-    data.stream = fopen(list_file_name, "w");
++    data.stream = open_memstream(&list, &size);
+     if (!data.stream) {
+-        opkg_perror(ERROR, "Failed to open %s", list_file_name);
++        opkg_perror(ERROR, "Failed to compose %s", list_file_name);
+         free(list_file_name);
+         return -1;
+     }
+@@ -1521,12 +1534,19 @@ int pkg_write_filelist(pkg_t * pkg)
+     data.pkg = pkg;
+     hash_table_foreach(&opkg_config->file_hash, pkg_write_filelist_helper,
+                        &data);
+-    fclose(data.stream);
+-    free(list_file_name);
+ 
+-    pkg->state_flag &= ~SF_FILELIST_CHANGED;
++    r = fclose(data.stream);
++    if (r == 0)
++        r = file_replace(list_file_name, list, size);
++    if (r == 0)
++        pkg->state_flag &= ~SF_FILELIST_CHANGED;
++    else
++        opkg_perror(ERROR, "Failed to write %s", list_file_name);
+ 
+-    return 0;
++    free(list);
++    free(list_file_name);
++
++    return r;
+ }
+ 
+ int pkg_write_changed_filelists(void)
+diff --git a/tests/Makefile b/tests/Makefile
+index 3b41dac..8f04597 100644
+--- a/tests/Makefile
++++ b/tests/Makefile
+@@ -98,6 +98,7 @@ REGRESSION_TESTS := core/01_install.py \
+ 		    regress/issue13574.py \
+ 		    regress/issue13758.py \
+ 		    misc/data_does_not_fit.py \
++		    misc/filelist_does_not_fit.py \
+ 		    regress/issue14178.py \
+ 		    regress/issue14459.py \
+ 		    misc/filehash.py \
+diff --git a/tests/misc/filelist_does_not_fit.py b/tests/misc/filelist_does_not_fit.py
+new file mode 100755
+index 0000000..b165abb
+--- /dev/null
++++ b/tests/misc/filelist_does_not_fit.py
+@@ -0,0 +1,86 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# If the list of the files of a package does not fit on the disk, nothing of the
++# package is installed, and what is known of the installed version stays.
++
++import os
++import opk, cfg, opkgcl
++
++opk.regress_init()
++
++names = ["{:0100d}".format(i) for i in range(600)]
++for name in names + ["old"]:
++    with open(name, "w") as f:
++        f.write(name)
++os.chmod("old", 0o640)
++
++# The names are listed with the path of the destination, a long one makes the
++# list larger than everything else opkg writes.
++dest = "/" + "/".join(["d" * 100] * 3)
++flags = "--add-dest long:{} -d long".format(dest)
++root = cfg.offline_root + dest
++list_file = "{}{}/lib/opkg/info/a.list".format(root, os.environ["VARDIR"])
++
++o = opk.OpkGroup()
++a1 = opk.Opk(Package="a", Version="1.0")
++a1.write(data_files=["old"])
++o.addOpk(a1)
++o.write_list()
++
++opkgcl.update()
++if opkgcl.install("a", flags) != 0:
++    opk.fail("Package 'a' failed to install.")
++
++with open(list_file) as f:
++    old_list = f.read()
++if old_list != dest + "/old\t0100640\n":
++    opk.fail("Unexpected list of files of package 'a': " + old_list)
++
++a2 = opk.Opk(Package="a", Version="2.0")
++a2.write(data_files=names)
++o.addOpk(a2)
++o.write_list()
++
++opkgcl.update()
++
++opkgcl.limit_file_size(256)
++(status, output) = opkgcl.opkgcl(flags + " install a")
++opkgcl.limit_file_size()
++
++if status == 0:
++    opk.fail("The list of files does not fit, but the install ended without an error.")
++if "a.list" not in output or os.strerror(27) not in output:
++    opk.fail("The output does not say that the list of files does not fit:\n" + output)
++with open(list_file) as f:
++    if f.read() != old_list:
++        opk.fail("The list of files of the installed version was changed.")
++if not os.path.exists("{}/old".format(root)):
++    opk.fail("A file of the installed version was removed.")
++for name in names:
++    if os.path.exists("{}/{}".format(root, name)):
++        opk.fail("Files were installed without a complete list of them.")
++
++# The list is read from a temporary file, which may not be complete either.
++names = ["{:03d}".format(i) for i in range(200)]
++for name in names:
++    with open(name, "w") as f:
++        f.write(name)
++b = opk.Opk(Package="b", Version="1.0")
++b.write(data_files=names)
++o.addOpk(b)
++o.write_list()
++
++opkgcl.update()
++
++opkgcl.limit_file_size(2)
++(status, output) = opkgcl.opkgcl("install b")
++opkgcl.limit_file_size()
++
++if status == 0:
++    opk.fail("The temporary list of files is cut, but the install ended without an error.")
++if "b.list" not in output or os.strerror(27) not in output:
++    opk.fail("The output does not say that the temporary list of files does not fit:\n" + output)
++for name in names:
++    if os.path.exists("{}/{}".format(cfg.offline_root, name)):
++        opk.fail("Files were installed without a complete list of them.")

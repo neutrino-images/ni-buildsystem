@@ -1,0 +1,119 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: developers <developers@tuxbox-neutrino.org>
+Date: Wed, 23 Dec 2026 21:31:14 +0100
+Subject: [PATCH 16/18] opkg_solver_internal: remove an orphan only once
+
+A package can name what it needs twice, for example under Depends and
+Recommends, as coreutils does with coreutils-stdbuf. If that was installed
+for it and nothing else needs it, it stands twice on the list of what goes
+with the package. The second removal fails with "Internal error: ... has a
+NULL tmp_unpack_dir". So "opkg remove --autoremove" ends with an error and
+leaves the packages named after it. An upgrade that leaves such an orphan
+goes on, but shows the error as well.
+
+Put every package on the list only once.
+
+Upstream-Status: Pending
+
+Authored with AI assistance
+---
+ .../solvers/internal/opkg_solver_internal.c   |  6 ++-
+ tests/Makefile                                |  1 +
+ tests/misc/orphan_named_twice.py              | 52 +++++++++++++++++++
+ 3 files changed, 57 insertions(+), 2 deletions(-)
+ create mode 100755 tests/misc/orphan_named_twice.py
+
+diff --git a/libopkg/solvers/internal/opkg_solver_internal.c b/libopkg/solvers/internal/opkg_solver_internal.c
+index 21ea2e5..1abaabf 100644
+--- a/libopkg/solvers/internal/opkg_solver_internal.c
++++ b/libopkg/solvers/internal/opkg_solver_internal.c
+@@ -125,7 +125,8 @@ static void pkg_get_orphan_dependents(pkg_t *old_pkg, const pkg_vec_t *new_pkgs,
+             if (!p)
+                 continue;
+ 
+-            if (!p->auto_installed)
++            /* old_pkg can name it twice. */
++            if (!p->auto_installed || pkg_vec_contains(orphans, p))
+                 continue;
+ 
+             /* What is replaced goes anyway. */
+@@ -313,7 +314,8 @@ int opkg_get_autoinstalled_pkgs(pkg_t *pkg, pkg_vec_t *dependent_pkgs)
+             if (!p)
+                 return -1;
+ 
+-            if (!p->auto_installed)
++            /* pkg can name it twice. */
++            if (!p->auto_installed || pkg_vec_contains(dependent_pkgs, p))
+                 continue;
+ 
+             n_deps = count_other_dependents(p, pkg);
+diff --git a/tests/Makefile b/tests/Makefile
+index 18fcd55..3a2f8cd 100644
+--- a/tests/Makefile
++++ b/tests/Makefile
+@@ -109,6 +109,7 @@ REGRESSION_TESTS := core/01_install.py \
+ 		    misc/half_installed_dependents.py \
+ 		    misc/installed_version_stays.py \
+ 		    misc/list_does_not_fit.py \
++		    misc/orphan_named_twice.py \
+ 		    misc/orphan_still_needed.py \
+ 		    misc/reinstall_needed_version.py \
+ 		    misc/room_for_status_file.py \
+diff --git a/tests/misc/orphan_named_twice.py b/tests/misc/orphan_named_twice.py
+new file mode 100755
+index 0000000..192735c
+--- /dev/null
++++ b/tests/misc/orphan_named_twice.py
+@@ -0,0 +1,52 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# A package can name what it needs twice, for example under Depends and under
++# Recommends. If that was installed for it and nothing else needs it, it goes
++# with the package. That is one removal, and no error.
++
++import opk, cfg, opkgcl
++
++opk.regress_init()
++
++
++def publish(version, **needs):
++    o = opk.OpkGroup()
++    o.add(Package="tool", Version=version, **needs)
++    o.add(Package="helper", Version="1.0")
++    o.add(Package="other", Version="1.0")
++    o.add(Package="app", Version="1.0", Depends="tool (>= 2.0)")
++    o.write_opk()
++    o.write_list()
++    opkgcl.update()
++
++
++def install_tool():
++    opkgcl.remove("app tool helper other", "--force-depends")
++    publish("1.0", Depends="helper", Recommends="helper")
++    opkgcl.install("tool other")
++    if not opkgcl.is_autoinstalled("helper") or not opkgcl.is_installed("other"):
++        opk.fail("The packages failed to install.")
++
++
++def check(command, *there):
++    (status, output) = opkgcl.opkgcl("--force-postinstall " + command)
++    if status != 0 or "Internal error" in output:
++        opk.fail("'opkg {}' reports an error:\n{}".format(command, output))
++    for name in ("tool", "helper", "other", "app"):
++        if opkgcl.is_installed(name) != (name in there):
++            opk.fail("Wrong state of package '{}' after 'opkg {}'.".format(name, command))
++
++
++install_tool()
++check("remove --autoremove tool other")
++
++# The new version does without it.
++install_tool()
++publish("2.0")
++check("upgrade tool", "tool", "other")
++
++# The same if another package asks for the new version.
++install_tool()
++publish("2.0")
++check("install app", "app", "tool", "other")

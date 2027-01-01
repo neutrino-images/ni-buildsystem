@@ -1,0 +1,460 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: developers <developers@tuxbox-neutrino.org>
+Date: Wed, 23 Dec 2026 19:07:46 +0100
+Subject: [PATCH 11/18] opkg_install_internal: do not give up what stays
+ installed
+
+Before a new version of a package is installed, the installed one is
+marked to be removed, so that what it needs does not stand in the way. If
+the dependencies of the new version cannot be satisfied, that mark stays:
+the installed version remains, but opkg no longer minds what it needs,
+not in later runs either, as the mark gets into the status file. For
+instance, "opkg upgrade" upgrades a library although the program that is
+left behind needs the old version of it. A package that cannot be removed
+because its prerm script fails, and a run that is broken off, leave the
+same mark.
+
+Take the mark back whenever the new version is not installed after all,
+or the package is not removed, and ignore it in the status file if the
+package is still there. Conversely, an upgrade is not marked as unknown
+any more if just another package of the same run failed, for instance a
+recommended one.
+
+Upstream-Status: Pending
+
+Authored with AI assistance
+---
+ libopkg/opkg_remove.c                         |   3 +
+ libopkg/pkg_hash.c                            |   5 +
+ .../solvers/internal/opkg_install_internal.c  |  36 +++---
+ .../solvers/internal/opkg_install_internal.h  |   1 +
+ .../solvers/internal/opkg_upgrade_internal.c  |   5 +-
+ tests/Makefile                                |   1 +
+ tests/misc/orphan_still_needed.py             |   2 +-
+ tests/misc/unsatisfied_upgrade.py             | 122 ++++++++++++++++++
+ tests/misc/upgrade_together.py                |  99 +++++++++++++-
+ 9 files changed, 254 insertions(+), 20 deletions(-)
+ create mode 100755 tests/misc/unsatisfied_upgrade.py
+
+diff --git a/libopkg/opkg_remove.c b/libopkg/opkg_remove.c
+index d46623b..d704cef 100644
+--- a/libopkg/opkg_remove.c
++++ b/libopkg/opkg_remove.c
+@@ -276,6 +276,9 @@ int opkg_remove_pkg(pkg_t * pkg)
+             opkg_msg(NOTICE,
+                      "You can force removal of packages with failed "
+                      "prerm scripts with the option: \n" "\t--force-remove\n");
++            /* It is on the list twice and gone already, or it stays. */
++            if (pkg->state_status != SS_NOT_INSTALLED)
++                pkg->state_want = SW_INSTALL;
+             return -1;
+         }
+     }
+diff --git a/libopkg/pkg_hash.c b/libopkg/pkg_hash.c
+index 9bf31d9..26ae863 100644
+--- a/libopkg/pkg_hash.c
++++ b/libopkg/pkg_hash.c
+@@ -166,6 +166,11 @@ static int pkg_hash_add_from_file(const char *file_name, pkg_src_t * src,
+             continue;
+         }
+ 
++        /* An earlier run was going to remove it, but did not. */
++        if (is_status_file && pkg->state_status != SS_NOT_INSTALLED
++                && pkg->state_want == SW_DEINSTALL)
++            pkg->state_want = SW_INSTALL;
++
+ #ifdef HAVE_SOLVER_INTERNAL
+         /* An earlier run was going to install it, but did not. */
+         if (is_status_file && pkg->state_status == SS_NOT_INSTALLED
+diff --git a/libopkg/solvers/internal/opkg_install_internal.c b/libopkg/solvers/internal/opkg_install_internal.c
+index 9880b8b..44906f4 100644
+--- a/libopkg/solvers/internal/opkg_install_internal.c
++++ b/libopkg/solvers/internal/opkg_install_internal.c
+@@ -63,6 +63,20 @@ static int pkg_remove_installed_replacees_unwind(pkg_vec_t *replacees)
+     return err;
+ }
+ 
++/*
++ * A version of a package is not installed after all. What there is of the package
++ * stays, so nothing that it needs may be taken away.
++ */
++void opkg_keep_installed(pkg_t *pkg)
++{
++    pkg_t *installed_pkg;
++
++    pkg->state_want = SW_UNKNOWN;
++    installed_pkg = pkg_hash_fetch_installed_by_name(pkg->name);
++    if (installed_pkg)
++        installed_pkg->state_want = SW_INSTALL;
++}
++
+ /* A package stays half installed, as nothing can take its place. */
+ void opkg_tell_half_installed(pkg_t *pkg)
+ {
+@@ -174,7 +188,7 @@ int opkg_execute_install(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pkg_vec_t *repl
+ {
+     int r, errors = 0;
+     unsigned int i;
+-    pkg_t  *dependency, *old_pkg;
++    pkg_t  *dependency;
+ 
+     /* Add top level package to pkgs_to_install vector */
+     pkg_vec_insert(pkgs_to_install, pkg);
+@@ -186,6 +200,7 @@ int opkg_execute_install(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pkg_vec_t *repl
+     r = pkg_remove_installed(replacees);
+     if (r) {
+         pkg_remove_installed_replacees_unwind(replacees);
++        opkg_keep_installed(pkg);
+         return -1;
+     }
+ 
+@@ -214,20 +229,7 @@ int opkg_execute_install(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pkg_vec_t *repl
+             errors++;
+     }
+ 
+-    if (errors) {
+-        if (from_upgrade) {
+-            /* The installation failed so we need to reset the appropriate
+-             * state_want flags.
+-             */
+-            old_pkg = pkg_hash_fetch_installed_by_name(pkg->name);
+-            if (old_pkg)
+-                old_pkg->state_want = SW_INSTALL;
+-            pkg->state_want = SW_UNKNOWN;
+-        }
+-        return -1;
+-    }
+-
+-    return 0;
++    return errors ? -1 : 0;
+ }
+ 
+ int opkg_install_by_name(const char *pkg_name)
+@@ -247,7 +249,7 @@ int opkg_install_by_name(const char *pkg_name)
+     r = internal_solver_solv(SOLVER_TRANSACTION_INSTALL, pkg, pkgs_to_install, replacees, orphans);
+ 
+     if (r < 0)
+-        pkg->state_want = SW_UNKNOWN;
++        opkg_keep_installed(pkg);
+     else if (r == 0)
+         r = opkg_execute_install(pkg, pkgs_to_install, replacees, orphans, 0);
+ 
+@@ -290,7 +292,7 @@ int opkg_install_multiple_by_name(str_list_t *pkg_names)
+ 
+         r = internal_solver_solv(SOLVER_TRANSACTION_INSTALL, pkg, deps_to_install, replacees, orphans);
+         if (r < 0) {
+-            pkg->state_want = SW_UNKNOWN;
++            opkg_keep_installed(pkg);
+             errors++;
+             goto cleanup;
+         } else if (r > 0) {
+diff --git a/libopkg/solvers/internal/opkg_install_internal.h b/libopkg/solvers/internal/opkg_install_internal.h
+index a99fed6..52a0b22 100644
+--- a/libopkg/solvers/internal/opkg_install_internal.h
++++ b/libopkg/solvers/internal/opkg_install_internal.h
+@@ -25,6 +25,7 @@
+ extern "C" {
+ #endif
+ 
++void opkg_keep_installed(pkg_t *pkg);
+ void opkg_tell_half_installed(pkg_t *pkg);
+ int opkg_install_by_name(const char *pkg_name);
+ int opkg_install_multiple_by_name(str_list_t *pkg_names);
+diff --git a/libopkg/solvers/internal/opkg_upgrade_internal.c b/libopkg/solvers/internal/opkg_upgrade_internal.c
+index 233ba58..075fd8e 100644
+--- a/libopkg/solvers/internal/opkg_upgrade_internal.c
++++ b/libopkg/solvers/internal/opkg_upgrade_internal.c
+@@ -119,8 +119,10 @@ int opkg_upgrade_pkg(pkg_t * old, pkg_vec_t * waiting)
+     orphans = pkg_vec_alloc();
+ 
+     r = internal_solver_solv(SOLVER_TRANSACTION_UPGRADE, new, pkgs_to_install, replacees, orphans);
+-    if (r < 0)
++    if (r < 0) {
++        opkg_keep_installed(new);
+         goto cleanup;
++    }
+ 
+     r = opkg_execute_install(new, pkgs_to_install, replacees, orphans, 1);
+ 
+@@ -164,6 +166,7 @@ int opkg_upgrade_multiple_pkgs(pkg_vec_t * pkgs_to_upgrade, pkg_vec_t * waiting)
+ 
+         r = internal_solver_solv(SOLVER_TRANSACTION_UPGRADE, new, pkgs_to_install, replacees, orphans);
+         if (r < 0) {
++            opkg_keep_installed(new);
+             errors++;
+             goto cleanup;
+         }
+diff --git a/tests/Makefile b/tests/Makefile
+index 3a261a2..52f215f 100644
+--- a/tests/Makefile
++++ b/tests/Makefile
+@@ -110,6 +110,7 @@ REGRESSION_TESTS := core/01_install.py \
+ 		    misc/reinstall_needed_version.py \
+ 		    misc/status_does_not_fit.py \
+ 		    misc/status_not_written_over.py \
++		    misc/unsatisfied_upgrade.py \
+ 		    misc/upgrade_together.py \
+ 		    regress/issue14178.py \
+ 		    regress/issue14459.py \
+diff --git a/tests/misc/orphan_still_needed.py b/tests/misc/orphan_still_needed.py
+index 46c5cb5..ce70231 100755
+--- a/tests/misc/orphan_still_needed.py
++++ b/tests/misc/orphan_still_needed.py
+@@ -75,7 +75,7 @@ check("A new package replaces", [TOP],
+       [APP_2, dict(TOP_2, Depends="app (>= 2.0), new"), dict(Package="new", Version="1.0", **MERGED)],
+       "upgrade top", GOES)
+ 
+-REFUSES = dict(lib="1.0 deinstall installed", prerm="#!/bin/sh\nexit 1\n")
++REFUSES = dict(lib=STAYS, prerm="#!/bin/sh\nexit 1\n")
+ 
+ check("The new version does not get rid of", [], [APP_2], "upgrade app", **REFUSES)
+ check("The new version of a dependency does not get rid of", [TOP], [APP_2, TOP_2], "upgrade top", **REFUSES)
+diff --git a/tests/misc/unsatisfied_upgrade.py b/tests/misc/unsatisfied_upgrade.py
+new file mode 100755
+index 0000000..f83abd3
+--- /dev/null
++++ b/tests/misc/unsatisfied_upgrade.py
+@@ -0,0 +1,122 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# If a new version of a package cannot be installed, the installed one stays,
++# together with everything it needs. So does a package that cannot be removed.
++
++import os
++import opk, cfg, opkgcl
++
++opk.regress_init()
++
++refuse = "{}/refuse".format(cfg.offline_root)
++status_file = "{}{}/lib/opkg/status".format(cfg.offline_root, os.environ["VARDIR"])
++
++
++def publish(*packages):
++    o = opk.OpkGroup()
++    for control in packages:
++        pkg = opk.Opk(**control)
++        if control["Package"] == "recommended":
++            pkg.preinst = "#!/bin/sh\n[ ! -e {} ]\n".format(refuse)
++        if control["Package"] == "stubborn":
++            pkg.prerm = "#!/bin/sh\nexit 1\n"
++        pkg.write()
++        o.addOpk(pkg)
++    o.write_list()
++    opkgcl.update()
++
++
++def run(what):
++    return opkgcl.opkgcl("--force-postinstall " + what)[0]
++
++
++def check(name, expected, what):
++    if opkgcl.state(name) != expected:
++        opk.fail("{}: the record of '{}' is {}.".format(what, name, opkgcl.state(name)))
++
++
++for command in ["upgrade", "upgrade app lib other", "install app lib other"]:
++    for flags in ["", "--combine "]:
++        what = flags + command
++        opkgcl.remove("app lib other")
++        publish(dict(Package="lib", Version="1.0"),
++                dict(Package="other", Version="1.0"),
++                dict(Package="app", Version="1.0", Depends="lib (= 1.0)"))
++        opkgcl.install("app other")
++        check("app", "1.0 install installed", what)
++
++        publish(dict(Package="lib", Version="2.0"),
++                dict(Package="other", Version="2.0"),
++                dict(Package="app", Version="2.0", Depends="nowhere"))
++        if run(what) == 0:
++            opk.fail("{}: no feed has what 'app' needs, but opkg reports no error.".format(what))
++        check("other", "2.0 install installed", what)
++        check("app", "1.0 install installed", what)
++        if flags:
++            continue
++        check("lib", "1.0 install installed", what)
++        run("upgrade lib")
++        check("lib", "1.0 install installed", what + ", then upgrade of 'lib'")
++
++# What the new version replaces does not go away.
++opkgcl.remove("app")
++publish(dict(Package="app", Version="1.0"), dict(Package="stubborn", Version="1.0"))
++opkgcl.install("app stubborn")
++publish(dict(Package="app", Version="2.0", Replaces="stubborn", Conflicts="stubborn"))
++if run("upgrade app") == 0:
++    opk.fail("Package 'stubborn' cannot be removed, but opkg reports no error.")
++if not opkgcl.is_installed("stubborn"):
++    opk.fail("Package 'stubborn' cannot be removed, but it is gone.")
++check("app", "1.0 install installed", "upgrade of 'app'")
++
++# If only something recommended fails, the new version is there.
++open(refuse, "w").close()
++for flags in ["", "--combine "]:
++    for version in ["3.0", "4.0"]:
++        what = flags + "upgrade to " + version
++        publish(dict(Package="recommended", Version="1.0"),
++                dict(Package="app", Version=version, Recommends="recommended"))
++        if run(flags + "upgrade app") == 0:
++            opk.fail("{}: package 'recommended' refuses to be installed, but opkg reports no error.".format(what))
++        check("app", version + " install installed", what)
++    opkgcl.remove("app")
++    publish(dict(Package="app", Version="1.0"))
++    opkgcl.install("app")
++
++# Package 'stubborn' cannot be removed, neither as something that nobody needs any
++# more nor by its name. The entry of a run that was broken off is no reason to take
++# away what it needs, either.
++opkgcl.remove("app recommended")
++opkgcl.remove("stubborn", "--force-remove")
++publish(dict(Package="lib", Version="1.0"),
++        dict(Package="stubborn", Version="1.0", Depends="lib (= 1.0)"),
++        dict(Package="app", Version="1.0", Depends="stubborn"))
++opkgcl.install("app")
++publish(dict(Package="lib", Version="2.0"), dict(Package="app", Version="2.0"))
++run("upgrade app lib")
++check("app", "2.0 install installed", "upgrade of 'app' and 'lib'")
++check("stubborn", "1.0 install installed", "upgrade of 'app' and 'lib'")
++check("lib", "1.0 install installed", "upgrade of 'app' and 'lib'")
++if run("remove stubborn") == 0:
++    opk.fail("Package 'stubborn' cannot be removed, but opkg reports no error.")
++check("stubborn", "1.0 install installed", "removal of 'stubborn'")
++
++with open(status_file) as f:
++    entries = f.read().split("\n\n")
++with open(status_file, "w") as f:
++    f.write("\n\n".join(entry.replace("Status: install ", "Status: deinstall ")
++                        if entry.startswith("Package: stubborn\n") else entry for entry in entries))
++check("stubborn", "1.0 deinstall installed", "a run that was broken off")
++run("upgrade lib")
++check("lib", "1.0 install installed", "a run that was broken off, then upgrade of 'lib'")
++
++# Package 'app' goes along with 'lib' and is named as well. The second time, there is
++# nothing left of it to be kept.
++opkgcl.remove("app stubborn", "--force-remove")
++publish(dict(Package="lib", Version="1.0"), dict(Package="app", Version="1.0", Depends="lib"))
++opkgcl.install("app")
++run("--force-removal-of-dependent-packages remove lib app")
++for name in ["app", "lib"]:
++    if opkgcl.state(name) is not None:
++        opk.fail("Package '{}' was removed, but the status file has {}.".format(name, opkgcl.state(name)))
+diff --git a/tests/misc/upgrade_together.py b/tests/misc/upgrade_together.py
+index 2583858..752dfa3 100755
+--- a/tests/misc/upgrade_together.py
++++ b/tests/misc/upgrade_together.py
+@@ -96,7 +96,7 @@ def run(command, *letters):
+     return opkgcl.opkgcl("--force-postinstall {} {}".format(command, " ".join(names[l] for l in letters)))
+ 
+ 
+-def upgrade(what, old, new, command, success=True, **versions):
++def upgrade(what, old, new, command, success=True, hold=None, **versions):
+     """Installs the old packages and upgrades to new ones. In the end, just the
+     named versions may be there. What was installed keeps the rest of its record.
+     """
+@@ -104,6 +104,8 @@ def upgrade(what, old, new, command, success=True, **versions):
+     write_feed(*old)
+     needed = " ".join(control.get("Depends", "") for control in old)
+     opkgcl.install(" ".join(control["Package"] for control in old if control["Package"] + " (" not in needed))
++    if hold:
++        opkgcl.flag_hold(hold)
+     before = records()
+     write_feed(*new)
+     (status, output) = opkgcl.opkgcl("--force-postinstall " + command)
+@@ -205,3 +207,98 @@ if status != 0 or sorted(there) != ["", "a - 2.0", "b - 2.0", "c - 2.0"]:
+     opk.fail("Upgrade in two places: {}, installed are {}:\n{}".format(status, there, output))
+ if sorted(records()) != ["a", "c"]:
+     opk.fail("Package 'b' was installed in another place:\n{}".format(output))
++
++# Package 'b' keeps 'c' in its version. It is only upgraded if the command is for it.
++old = install_old(PAIR_ON_ONE, names)
++publish(PAIR_ON_ONE, names, "2.0")
++expect("Upgrade of 'a'", run("upgrade", "x"), old, False)
++expect("Upgrade of 'a' and 'b'", run("upgrade", "x", "y"), old, True)
++
++# It is on hold.
++old = install_old(PAIR_ON_ONE, names)
++opkgcl.flag_hold("b")
++old = records()
++publish(PAIR_ON_ONE, names, "2.0")
++expect("Upgrade with 'b' on hold", run("upgrade"), old, False)
++
++# It is on hold, although its last upgrade broke off.
++with open(status_path) as f:
++    entries = f.read().split("\n\n")
++with open(status_path, "w") as f:
++    f.write("\n\n".join(e.replace(" installed", " half-installed") if e.startswith("Package: b\n") else e
++                         for e in entries))
++old = records()
++if old["b"][1] != "install hold half-installed":
++    opk.fail("Package 'b' is not half installed: {}".format(old))
++expect("Upgrade with a half installed 'b' on hold", run("upgrade"), old, False)
++
++# There is no other version of it.
++old = install_old(PAIR_ON_ONE, names)
++publish(PAIR_ON_ONE, names, "2.0", leave_out="y")
++expect("Upgrade without a new 'b'", run("upgrade"), old, False)
++
++# Its new version needs something that is not there.
++old = install_old(PAIR_ON_ONE, names)
++publish(PAIR_ON_ONE, names, "2.0", extra=("y", "missing"))
++expect("Upgrade with a new 'b' that cannot be installed", run("upgrade"), old, False, announced=True)
++publish(PAIR_ON_ONE, names, "2.0")
++expect("Upgrade after the feed was repaired", run("upgrade"), old, True)
++
++# The new versions need different versions of 'c'.
++for (shape, needed) in [(PAIR_ON_ONE, "c (= 2.0)"), (TRIANGLE, "b (= 2.0), c (= 2.0)")]:
++    old = install_old(shape, names)
++    write_feed(package("a", "2.0", needed), package("b", "2.0", "c (= 3.0)"), C, package("c", "3.0"))
++    expect("Upgrade to versions that do not get on", run("upgrade"), old, False)
++
++# If one package has to stay, nothing is told about others that could come along.
++names = {"w": "a", "x": "b", "y": "d", "z": "c"}
++for held in ("b", "d"):
++    install_old(THREE_ON_ONE, names)
++    opkgcl.flag_hold(held)
++    old = records()
++    publish(THREE_ON_ONE, names, "2.0")
++    expect("Upgrade with '{}' on hold".format(held), run("upgrade"), old, False)
++
++# A package that would be broken by an upgrade that comes along has to stay as well.
++names = {"w": "a", "x": "d", "y": "b", "z": "c"}
++old = install_old(CHAIN_ON_ONE, names)
++publish(CHAIN_ON_ONE, names, "2.0", leave_out="x")
++expect("Upgrade without a new 'd'", run("upgrade"), old, False)
++
++# There could be way for 'c', but something else is missing.
++output = upgrade("Something that a new package needs is missing", OLD[:1] + OLD[2:] + [package("a", "1.0")],
++                 [package("a", "2.0", "d"), package("d", "1.0", "c (= 2.0), missing"), B, C],
++                 "upgrade a b", success=False, a="1.0", b="2.0", c="2.0")
++if "to be upgraded as well" in output:
++    opk.fail("Nothing comes along with an upgrade that is not possible:\n{}".format(output))
++
++# Package 'c' is on hold and counts for every version. It is no reason for 'b' to come
++# along, which is not possible.
++output = upgrade("Package 'c' is on hold",
++                 [package("c", "1.0"), package("e", "1.0"), package("a", "1.0", "c (= 1.0), e (= 1.0)"),
++                  package("b", "1.0", "c (= 1.0)"), package("d", "1.0", "c, e (= 1.0)")],
++                 [package("a", "2.0", "c (= 2.0), e (= 2.0)"), package("b", "2.0", "c (= 2.0), missing"), C,
++                  package("d", "2.0", "c, e (= 2.0)"), package("e", "2.0")],
++                 "upgrade a b d", success=False, hold="c", a="2.0", b="1.0", c="1.0", d="2.0", e="2.0")
++if "Package b is to be upgraded as well" in output:
++    opk.fail("Package 'b' is announced, although it cannot be upgraded:\n{}".format(output))
++
++A = package("a", "2.0", "c (= 2.0)")
++
++# The architecture matters more, so 'b' could only get an older version.
++arch = "--add-arch all:1 --add-arch better:2 --prefer-arch-to-version"
++upgrade("Only an older version of 'b'", OLD, [A, package("b", "0.9", Architecture="better"), C],
++        arch + " upgrade a b", success=False, a="1.0", b="1.0", c="1.0")
++
++# A package with a new name takes the place of 'b'. It was not installed automatically.
++for (command, success) in [("upgrade b a", True), ("upgrade a b", False)]:
++    opk.regress_init()
++    write_feed(*OLD)
++    opkgcl.install("a b")
++    write_feed(A, package("new-b", "2.0", "c (= 2.0)", Provides="b", Replaces="b", Conflicts="b"), C)
++    (status, output) = opkgcl.opkgcl("--force-postinstall " + command)
++    after = {name: record[0] for (name, record) in records().items()}
++    if after != {"a": "2.0", "new-b": "2.0", "c": "2.0"} or (status == 0) != success \
++            or opkgcl.is_autoinstalled("new-b"):
++        opk.fail("'{}' to a package with a new name ends with {}, the records are {}:\n{}".format(
++            command, status, records(), output))

@@ -1,0 +1,126 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: developers <developers@tuxbox-neutrino.org>
+Date: Thu, 24 Dec 2026 14:12:15 +0100
+Subject: [PATCH 17/18] opkg_action: do not remove a package a second time
+
+"opkg remove" can come upon a package more than once: the command names it,
+and it goes with another one that is named, too, as nothing else needs it or
+as it needs that one. An example is "opkg remove --autoremove
+--force-depends plugin main", if main was installed for the plugin. The
+second removal fails with "Internal error: main has a NULL tmp_unpack_dir"
+and "prerm script failed". opkg ends with an error then, and leaves installed
+what comes after it, which can be a package that the command names.
+
+Skip what is gone already. opkg_remove_pkg() does not need to look for that
+any more.
+
+Upstream-Status: Pending
+
+Authored with AI assistance
+---
+ libopkg/opkg_remove.c                  |  5 ++-
+ libopkg/solvers/internal/opkg_action.c |  4 +++
+ tests/Makefile                         |  1 +
+ tests/misc/removed_only_once.py        | 50 ++++++++++++++++++++++++++
+ 4 files changed, 57 insertions(+), 3 deletions(-)
+ create mode 100755 tests/misc/removed_only_once.py
+
+diff --git a/libopkg/opkg_remove.c b/libopkg/opkg_remove.c
+index d704cef..e228072 100644
+--- a/libopkg/opkg_remove.c
++++ b/libopkg/opkg_remove.c
+@@ -276,9 +276,8 @@ int opkg_remove_pkg(pkg_t * pkg)
+             opkg_msg(NOTICE,
+                      "You can force removal of packages with failed "
+                      "prerm scripts with the option: \n" "\t--force-remove\n");
+-            /* It is on the list twice and gone already, or it stays. */
+-            if (pkg->state_status != SS_NOT_INSTALLED)
+-                pkg->state_want = SW_INSTALL;
++            /* It stays. */
++            pkg->state_want = SW_INSTALL;
+             return -1;
+         }
+     }
+diff --git a/libopkg/solvers/internal/opkg_action.c b/libopkg/solvers/internal/opkg_action.c
+index bd88269..d36abec 100644
+--- a/libopkg/solvers/internal/opkg_action.c
++++ b/libopkg/solvers/internal/opkg_action.c
+@@ -130,6 +130,10 @@ int opkg_solver_remove(int num_pkgs, char **pkg_names)
+     }
+ 
+     for (i = 0; i < pkgs_to_remove->len; i++) {
++        /* It can be on the list more than once, and be gone already. */
++        if (pkgs_to_remove->pkgs[i]->state_status == SS_NOT_INSTALLED)
++            continue;
++
+         if (opkg_remove_pkg(pkgs_to_remove->pkgs[i])) {
+             err = -1;
+             break;
+diff --git a/tests/Makefile b/tests/Makefile
+index 3a2f8cd..3effc11 100644
+--- a/tests/Makefile
++++ b/tests/Makefile
+@@ -112,6 +112,7 @@ REGRESSION_TESTS := core/01_install.py \
+ 		    misc/orphan_named_twice.py \
+ 		    misc/orphan_still_needed.py \
+ 		    misc/reinstall_needed_version.py \
++		    misc/removed_only_once.py \
+ 		    misc/room_for_status_file.py \
+ 		    misc/status_does_not_fit.py \
+ 		    misc/status_not_written_over.py \
+diff --git a/tests/misc/removed_only_once.py b/tests/misc/removed_only_once.py
+new file mode 100755
+index 0000000..2a305de
+--- /dev/null
++++ b/tests/misc/removed_only_once.py
+@@ -0,0 +1,50 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# A command can come upon a package twice: it names it, and the package also
++# goes with another one that is named. That is one removal and no error, and
++# what comes after it is removed as well.
++
++import opk, cfg, opkgcl
++
++opk.regress_init()
++
++NAMES = ("plugin2", "plugin1", "main", "helper", "other")
++
++o = opk.OpkGroup()
++o.add(Package="helper", Version="1.0")
++o.add(Package="main", Version="1.0", Depends="helper")
++o.add(Package="plugin1", Version="1.0", Depends="main")
++o.add(Package="plugin2", Version="1.0", Depends="plugin1")
++o.add(Package="other", Version="1.0")
++o.write_opk()
++o.write_list()
++opkgcl.update()
++
++
++def check(installed, command, *there):
++    for name in NAMES:
++        opkgcl.remove(name, "--force-depends")
++    opkgcl.install(installed)
++    for name in installed.split():
++        if not opkgcl.is_installed(name):
++            opk.fail("Package '{}' failed to install.".format(name))
++    (status, output) = opkgcl.opkgcl("--force-postinstall " + command)
++    if status != 0 or "Internal error" in output:
++        opk.fail("'opkg {}' reports an error:\n{}".format(command, output))
++    for name in NAMES:
++        if opkgcl.is_installed(name) != (name in there):
++            opk.fail("Wrong state of package '{}' after 'opkg {}'.".format(name, command))
++
++
++# It was installed for another one that is named, and goes with it.
++check("plugin1 other", "remove --autoremove --force-depends plugin1 main other")
++check("main plugin2", "remove --autoremove --force-depends plugin2 plugin1 main")
++check("plugin2", "remove --autoremove --force-depends plugin2 plugin1 main")
++
++# It needs another one that is named.
++check("main plugin1 other", "remove --force-removal-of-dependent-packages main plugin1 other", "helper")
++check("main plugin1 other", "remove --force-removal-of-dependent-packages plugin1 main other", "helper")
++
++# It is named twice.
++check("main other", "remove main main other", "helper")

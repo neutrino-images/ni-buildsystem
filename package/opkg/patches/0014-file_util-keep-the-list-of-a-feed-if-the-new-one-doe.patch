@@ -1,0 +1,187 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: developers <developers@tuxbox-neutrino.org>
+Date: Wed, 23 Dec 2026 19:20:19 +0100
+Subject: [PATCH 14/18] file_util: keep the list of a feed if the new one does
+ not fit
+
+"opkg update" unpacks the new list of a feed over the old one and does not
+look at the result of closing the file. If the disk is full, a short list
+is lost without an error, as it only gets to the disk then, and of a long
+one a part is left. The same goes for the download itself: a short one that
+finds no room ends up as an empty file, and as an empty list.
+
+Unpack the list in memory and put it in the place of the old one when it is
+complete, so a list that is damaged leaves the old one alone as well. Take
+an error on closing the downloaded file for a failed download.
+
+Upstream-Status: Pending
+
+Authored with AI assistance
+
+Adapted to opkg 0.8.0 for neutrino-images: it calls perform_curl_request()
+instead of curl_easy_perform(); the result of fclose() is taken there.
+
+---
+ libopkg/file_util.c             | 31 ++++++++--------
+ libopkg/opkg_download_curl.c    |  6 +++-
+ tests/Makefile                  |  1 +
+ tests/misc/list_does_not_fit.py | 64 +++++++++++++++++++++++++++++++++
+ 4 files changed, 85 insertions(+), 17 deletions(-)
+ create mode 100755 tests/misc/list_does_not_fit.py
+
+diff --git a/libopkg/file_util.c b/libopkg/file_util.c
+index 4ba39cb..6af21bc 100644
+--- a/libopkg/file_util.c
++++ b/libopkg/file_util.c
+@@ -537,33 +537,32 @@ int file_decompress(const char *in, const char *out)
+     int r;
+     struct opkg_ar *ar;
+     FILE *f;
++    char *data = NULL;
++    size_t size = 0;
+ 
+     ar = ar_open_compressed_file(in);
+     if (!ar)
+         return -1;
+ 
+-    /* Open output file. */
+-    f = fopen(out, "w");
++    f = open_memstream(&data, &size);
+     if (!f) {
+-        opkg_msg(ERROR, "Failed to open output file '%s': %s\n", out,
+-                 strerror(errno));
+-        r = -1;
+-        goto cleanup;
++        opkg_perror(ERROR, "Failed to decompress '%s'", in);
++        ar_close(ar);
++        return -1;
+     }
+ 
+-    /* Copy decompressed data. */
+     r = ar_copy_to_stream(ar, f);
+-    if (r < 0)
+-        goto cleanup;
+-
+-    /* Success */
+-    r = 0;
+-
+- cleanup:
+     ar_close(ar);
+-    if (f)
+-        fclose(f);
++    if (fclose(f) == EOF)
++        r = -1;
++
++    if (r == 0) {
++        r = file_replace(out, data, size);
++        if (r == -1)
++            opkg_perror(ERROR, "Failed to write '%s'", out);
++    }
+ 
++    free(data);
+     return r;
+ }
+ 
+diff --git a/libopkg/opkg_download_curl.c b/libopkg/opkg_download_curl.c
+index e49d4c2..841fcab 100644
+--- a/libopkg/opkg_download_curl.c
++++ b/libopkg/opkg_download_curl.c
+@@ -374,11 +374,15 @@ int opkg_download_backend(const char *src, const char *dest,
+     res = 0;
+     curl_easy_setopt(curl, CURLOPT_WRITEDATA, file);
+     res = perform_curl_request(curl);
+-    fclose(file);
++    ret = fclose(file);
+     if (res) {
+         log_curl_download_error("Failed to download", src, res);
+         return -1;
+     }
++    if (ret == EOF) {
++        opkg_perror(ERROR, "Failed to write '%s'", dest);
++        return -1;
++    }
+ 
+     return 0;
+ }
+diff --git a/tests/Makefile b/tests/Makefile
+index b19f68e..ca35ae3 100644
+--- a/tests/Makefile
++++ b/tests/Makefile
+@@ -108,6 +108,7 @@ REGRESSION_TESTS := core/01_install.py \
+ 		    misc/half_installed.py \
+ 		    misc/half_installed_dependents.py \
+ 		    misc/installed_version_stays.py \
++		    misc/list_does_not_fit.py \
+ 		    misc/orphan_still_needed.py \
+ 		    misc/reinstall_needed_version.py \
+ 		    misc/status_does_not_fit.py \
+diff --git a/tests/misc/list_does_not_fit.py b/tests/misc/list_does_not_fit.py
+new file mode 100755
+index 0000000..ef70a0d
+--- /dev/null
++++ b/tests/misc/list_does_not_fit.py
+@@ -0,0 +1,64 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# If a new list of packages does not fit on the disk, or is damaged, "opkg
++# update" reports it and the old list stays as it is.
++
++import gzip
++import os
++import random
++import opk, cfg, opkgcl
++
++opk.regress_init()
++
++conf_file = "{}{}/opkg/opkg.conf".format(cfg.offline_root, os.environ["SYSCONFDIR"])
++lists_dir = "{}{}/lib/opkg/lists".format(cfg.offline_root, os.environ["VARDIR"])
++
++
++def publish(version, size, damaged=False):
++    """Publish a package. Its description gives the list the size."""
++    o = opk.OpkGroup()
++    o.add(Package="a", Version=version, Description=random.Random(1).randbytes(size // 2).hex())
++    o.write_opk()
++    o.write_list()
++    with open("Packages", "rb") as f, gzip.open("Packages.gz", "wb") as gz:
++        gz.write(f.read())
++    if damaged:
++        os.truncate("Packages.gz", os.stat("Packages.gz").st_size // 2)
++
++
++def check_update_fails(what):
++    (status, output) = opkgcl.opkgcl("update")
++    opkgcl.limit_file_size()
++    if status == 0:
++        opk.fail("{}, but the update ended without an error.".format(what))
++    if "a - 1.0" not in opkgcl.opkgcl("list")[1]:
++        opk.fail("{}, but the old one was not kept.".format(what))
++    if os.listdir(lists_dir) != ["test"]:
++        opk.fail("{}, but something of it was left behind.".format(what))
++    return output
++
++
++for feed in ["file:" + cfg.opkdir, opk.serve()]:
++    with open(conf_file, "w") as f:
++        f.write("arch all 1\nsrc/gz test {}\n".format(feed))
++
++    # Little data gets to the disk only when the file is closed.
++    for size in [100, 1000000]:
++        what = "{}, {} bytes: the new list ".format(feed.split(":")[0], size)
++        publish("1.0", size)
++        if opkgcl.update() != 0 or "a - 1.0" not in opkgcl.opkgcl("list")[1]:
++            opk.fail(what + "was not read.")
++
++        publish("2.0", size)
++        opkgcl.limit_file_size(0)
++        output = check_update_fails(what + "does not fit")
++        if feed.startswith("file:") and os.strerror(27) not in output:
++            opk.fail("{}does not fit, but the output does not say so:\n{}".format(what, output))
++
++        publish("2.0", size, damaged=True)
++        check_update_fails(what + "is damaged")
++
++        publish("2.0", size)
++        if opkgcl.update() != 0 or "a - 2.0" not in opkgcl.opkgcl("list")[1]:
++            opk.fail(what + "was not read after the old one was kept.")

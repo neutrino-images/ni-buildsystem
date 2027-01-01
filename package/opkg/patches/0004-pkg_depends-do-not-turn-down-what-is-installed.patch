@@ -1,0 +1,161 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: developers <developers@tuxbox-neutrino.org>
+Date: Thu, 24 Dec 2026 00:38:10 +0100
+Subject: [PATCH 04/18] pkg_depends: do not turn down what is installed
+
+opkg does not select a version of a package if an installed package needs
+another one. That also turns down the installed version itself, for
+instance after a library was upgraded with --force-depends. The next
+package that needs the library then brings the old version of it back,
+even without --force-downgrade. If no feed has the old version any more,
+that package cannot be installed at all, as opkg takes the library for
+missing.
+
+Between two installed packages nothing breaks that is not broken already.
+So only turn the installed version down if a package that is to be
+installed needs another one.
+
+Upstream-Status: Pending
+
+Authored with AI assistance
+---
+ libopkg/pkg_depends.c                 |  9 +++
+ tests/Makefile                        |  1 +
+ tests/misc/installed_version_stays.py | 82 +++++++++++++++++++++++++++
+ 3 files changed, 92 insertions(+)
+ create mode 100755 tests/misc/installed_version_stays.py
+
+diff --git a/libopkg/pkg_depends.c b/libopkg/pkg_depends.c
+index eec8961..81e4ba0 100644
+--- a/libopkg/pkg_depends.c
++++ b/libopkg/pkg_depends.c
+@@ -191,6 +191,7 @@ int pkg_conflicts(pkg_t * pkg, pkg_t * conflictee)
+ /**
+  * pkg_breaks_reverse_dep returns 1 if pkg does not satisfy the version
+  * constraints of the packages which depend upon pkg and otherwise returns 0.
++ * If pkg is installed, only packages which are to be installed count.
+  */
+ int pkg_breaks_reverse_dep(pkg_t * pkg)
+ {
+@@ -203,6 +204,8 @@ int pkg_breaks_reverse_dep(pkg_t * pkg)
+     unsigned int i = 0;
+     unsigned int j, k, m;
+     unsigned int n_rev_deps;
++    int is_installed = pkg->state_status == SS_INSTALLED
++            || pkg->state_status == SS_UNPACKED;
+ 
+     n_rev_deps = apkg->depended_upon_by->len;
+     for (i = 0; i < n_rev_deps; i++) {
+@@ -220,6 +223,12 @@ int pkg_breaks_reverse_dep(pkg_t * pkg)
+             if (cmp_pkg->state_want != SW_INSTALL)
+                 continue;
+ 
++            /* Of another installed package, one that is installed does not
++             * break anything that is not broken already.
++             */
++            if (is_installed && cmp_pkg->state_status != SS_NOT_INSTALLED)
++                continue;
++
+             /* Find the dependence on apkg. */
+             for (k = 0; k < ncdeps; k++) {
+                 depend_t **deps = cdeps[k].possibilities;
+diff --git a/tests/Makefile b/tests/Makefile
+index 46e7366..b51b5b7 100644
+--- a/tests/Makefile
++++ b/tests/Makefile
+@@ -100,6 +100,7 @@ REGRESSION_TESTS := core/01_install.py \
+ 		    misc/data_does_not_fit.py \
+ 		    misc/filelist_does_not_fit.py \
+ 		    misc/filelist_does_not_grow.py \
++		    misc/installed_version_stays.py \
+ 		    misc/status_does_not_fit.py \
+ 		    misc/status_not_written_over.py \
+ 		    regress/issue14178.py \
+diff --git a/tests/misc/installed_version_stays.py b/tests/misc/installed_version_stays.py
+new file mode 100755
+index 0000000..7f4a6f2
+--- /dev/null
++++ b/tests/misc/installed_version_stays.py
+@@ -0,0 +1,82 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# Package 'b' was upgraded by force, although the installed package 'a' needs its
++# old version. Another package that needs 'b' has to find it installed: 'b' is not
++# replaced by the old version, and it is not missing either. It is the same if 'a' is
++# only half installed.
++#
++# What a new package needs still counts: 'e' brings the old version of 'b' back, so
++# the installed one is of no use for 'f', which 'e' needs, too.
++
++import os
++import opk, cfg, opkgcl
++
++status_path = "{}{}/lib/opkg/status".format(cfg.offline_root, os.environ["VARDIR"])
++
++
++def publish(*versions):
++    o = opk.OpkGroup()
++    o.add(Package="a", Version="1.0", Depends="b (= 1.0)")
++    for version in versions:
++        o.add(Package="b", Version=version)
++    o.add(Package="c", Version="1.0", Depends="b")
++    o.add(Package="d", Version="1.0", Depends="b")
++    o.add(Package="e", Version="1.0", Depends="b (= 1.0), f")
++    o.add(Package="f", Version="1.0", Depends="b (>= 2.0)")
++    o.write_opk()
++    o.write_list()
++    opkgcl.update()
++
++
++def run(command):
++    return opkgcl.opkgcl("{} {}".format(flags, command))
++
++
++def install(name):
++    (status, output) = run("install " + name)
++    if not opkgcl.is_installed("b", "2.0"):
++        opk.fail("Installing '{}' changed package 'b':\n{}".format(name, output))
++    if status != 0 or not opkgcl.is_installed(name):
++        opk.fail("Package '{}' was not installed:\n{}".format(name, output))
++
++
++def half_install(name):
++    with open(status_path) as f:
++        entries = f.read().split("\n\n")
++    with open(status_path, "w") as f:
++        f.write("\n\n".join(entry.replace(" installed\n", " half-installed\n")
++                            if entry.startswith("Package: {}\n".format(name)) else entry for entry in entries))
++    if "\nStatus: install user half-installed\n" not in run("status " + name)[1]:
++        opk.fail("Package '{}' does not count as half installed.".format(name))
++
++
++# In an offline root packages are only unpacked, unless they are to be configured.
++for (flags, half) in [("--force-postinstall", False), ("", False), ("--force-postinstall", True)]:
++    opk.regress_init()
++    publish("1.0")
++    run("install a")
++    publish("1.0", "2.0")
++    run("--force-depends upgrade b")
++    if not opkgcl.is_installed("a", "1.0") or not opkgcl.is_installed("b", "2.0"):
++        opk.fail("Package 'b' was not upgraded by force.")
++    if half:
++        half_install("a")
++
++    # The old version can be had, too.
++    install("c")
++
++    (status, output) = run("install e")
++    if status == 0 or opkgcl.is_installed("e") or opkgcl.is_installed("f"):
++        opk.fail("'e' was installed, although 'f' needs another version of 'b':\n" + output)
++    if not opkgcl.is_installed("b", "2.0"):
++        opk.fail("Package 'b' was changed, although 'e' can not be installed.")
++
++    # Only the installed version can be had.
++    publish("2.0")
++    install("d")
++
++    # Without force it can not be upgraded, as before.
++    publish("2.0", "3.0")
++    if run("upgrade b")[0] != 0 or not opkgcl.is_installed("b", "2.0"):
++        opk.fail("Package 'b' was upgraded, although 'a' needs another version.")

@@ -1,0 +1,502 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: developers <developers@tuxbox-neutrino.org>
+Date: Wed, 23 Dec 2026 19:01:39 +0100
+Subject: [PATCH 07/18] opkg_solver_internal: keep what another package needs
+
+"opkg remove --autoremove" and every upgrade look for packages that were
+only installed for the one that goes and that no other needs. For that
+they count the installed packages that need them, and this goes wrong in
+several ways:
+
+- To leave the package that goes out of the count, one is subtracted. A
+  package that is only half installed is not in the count, though, so
+  something that one other package still needs is removed, while something
+  that none needs any more stays. Subtract one only if the package that
+  goes was counted.
+- Packages that are installed in the same step are not in the count. If
+  the new version of a program needs a new package, and that one needs a
+  library that only the program needed so far, the library is removed. The
+  new package is installed without it, and opkg ends with 0. The same
+  happens if the new version names the library under Pre-Depends instead
+  of Depends. Look for such libraries when all that will be installed is
+  known, and keep what one of these packages needs.
+- If the library went into the new version of the program, which replaces
+  it, it is removed twice. The second time fails with "Internal error: ...
+  has a NULL tmp_unpack_dir", and so does every attempt to upgrade the
+  program. Leave out what is replaced, as it goes anyway.
+- What the new version of a dependency does not need any more mostly gets
+  on the list of what is replaced. If it cannot be removed, for instance
+  because its prerm script fails, the upgrade ends there. Go on without
+  that, as for the package that is upgraded itself.
+
+Upstream-Status: Pending
+
+Authored with AI assistance
+---
+ .../solvers/internal/opkg_solver_internal.c   | 162 +++++++++++-------
+ tests/Makefile                                |   2 +
+ tests/misc/half_installed_dependents.py       |  65 +++++++
+ tests/misc/orphan_still_needed.py             |  81 +++++++++
+ tests/opk.py                                  |   1 +
+ 5 files changed, 250 insertions(+), 61 deletions(-)
+ create mode 100755 tests/misc/half_installed_dependents.py
+ create mode 100755 tests/misc/orphan_still_needed.py
+
+diff --git a/libopkg/solvers/internal/opkg_solver_internal.c b/libopkg/solvers/internal/opkg_solver_internal.c
+index c55fd2c..08ff512 100644
+--- a/libopkg/solvers/internal/opkg_solver_internal.c
++++ b/libopkg/solvers/internal/opkg_solver_internal.c
+@@ -52,50 +52,74 @@ static void pkg_get_provider_replacees(pkg_t *pkg,
+ }
+ 
+ /*
+- * Get packages which were auto_installed due to a dependency by old_pkg,
+- * which are no longer a dependency in the new (upgraded) pkg.
++ * Returns the number of installed packages depending on pkg, apart from the one
++ * that goes. That one does not count anyway if it is only half installed.
+  */
+-static void pkg_get_orphan_dependents(pkg_t *pkg, pkg_t *old_pkg, pkg_vec_t *orphans)
++static int count_other_dependents(pkg_t *pkg, const pkg_t *leaving)
+ {
+-    int i, j, k, l, found;
+-    int n_deps;
+-    pkg_t *p;
+-    struct compound_depend *cd0, *cd1;
+-    abstract_pkg_t **dependents;
++    int n_deps = pkg_has_installed_dependents(pkg, NULL);
+ 
+-    int count0 = old_pkg->pre_depends_count + old_pkg->depends_count
+-        + old_pkg->recommends_count + old_pkg->suggests_count;
+-    int count1 = pkg->pre_depends_count + pkg->depends_count
+-        + pkg->recommends_count + pkg->suggests_count;
++    if (leaving->parent->state_status == SS_INSTALLED
++            || leaving->parent->state_status == SS_UNPACKED)
++        n_deps--;
+ 
+-    for (i = 0; i < count0; i++) {
+-        cd0 = &old_pkg->depends[i];
+-        if (cd0->type != DEPEND && cd0->type != RECOMMEND)
+-            continue;
+-        for (j = 0; j < cd0->possibility_count; j++) {
+-            found = 0;
++    return n_deps;
++}
+ 
+-            for (k = 0; k < count1; k++) {
+-                cd1 = &pkg->depends[k];
+-                if (cd1->type != DEPEND && cd1->type != RECOMMEND)
+-                    continue;
+-                for (l = 0; l < cd1->possibility_count; l++) {
+-                    if (cd0->possibilities[j]->pkg == cd1->possibilities[l]->pkg) {
+-                        found = 1;
+-                        break;
+-                    }
++/*
++ * Checks if one of the packages that are to be installed needs pkg or what it
++ * provides, or is another version of it.
++ */
++static int is_needed_by(const pkg_t *pkg, const pkg_vec_t *new_pkgs)
++{
++    unsigned int i;
++    int j, k, l;
++
++    for (i = 0; i < new_pkgs->len; i++) {
++        const pkg_t *new = new_pkgs->pkgs[i];
++        int count = new->pre_depends_count + new->depends_count
++            + new->recommends_count + new->suggests_count;
++
++        if (new->parent == pkg->parent)
++            return 1;
++
++        for (j = 0; j < count; j++) {
++            const struct compound_depend *cd = &new->depends[j];
++
++            if (cd->type != PREDEPEND && cd->type != DEPEND && cd->type != RECOMMEND)
++                continue;
++            for (k = 0; k < cd->possibility_count; k++) {
++                for (l = 0; l < pkg->provides_count; l++) {
++                    if (cd->possibilities[k]->pkg == pkg->provides[l])
++                        return 1;
+                 }
+-                if (found)
+-                    break;
+             }
++        }
++    }
+ 
+-            if (found)
+-                continue;
++    return 0;
++}
+ 
+-            /*
+-             * old_pkg has a dependency that pkg does not.
+-             */
+-            p = pkg_hash_fetch_installed_by_name(cd0->possibilities[j]->pkg->
++/*
++ * Get packages which were auto_installed due to a dependency by old_pkg,
++ * and which are not needed by the packages that are to be installed.
++ */
++static void pkg_get_orphan_dependents(pkg_t *old_pkg, const pkg_vec_t *new_pkgs, pkg_vec_t *replacees, pkg_vec_t *orphans)
++{
++    int i, j;
++    int n_deps;
++    pkg_t *p;
++    struct compound_depend *cd;
++
++    int count = old_pkg->pre_depends_count + old_pkg->depends_count
++        + old_pkg->recommends_count + old_pkg->suggests_count;
++
++    for (i = 0; i < count; i++) {
++        cd = &old_pkg->depends[i];
++        if (cd->type != DEPEND && cd->type != RECOMMEND)
++            continue;
++        for (j = 0; j < cd->possibility_count; j++) {
++            p = pkg_hash_fetch_installed_by_name(cd->possibilities[j]->pkg->
+                                                  name);
+ 
+             if (!p)
+@@ -104,9 +128,11 @@ static void pkg_get_orphan_dependents(pkg_t *pkg, pkg_t *old_pkg, pkg_vec_t *orp
+             if (!p->auto_installed)
+                 continue;
+ 
+-            n_deps = pkg_has_installed_dependents(p, &dependents);
+-            n_deps--;           /* don't count old_pkg */
++            /* What is replaced goes anyway. */
++            if (pkg_vec_contains(replacees, p) || is_needed_by(p, new_pkgs))
++                continue;
+ 
++            n_deps = count_other_dependents(p, old_pkg);
+             if (n_deps == 0) {
+                 opkg_msg(NOTICE,
+                          "%s was autoinstalled and is "
+@@ -121,6 +147,29 @@ static void pkg_get_orphan_dependents(pkg_t *pkg, pkg_t *old_pkg, pkg_vec_t *orp
+     }
+ }
+ 
++/*
++ * Get the orphans of all packages that pkg and what is installed for it replace.
++ * What is needed is only known when all of these are.
++ */
++static void get_orphans(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pkg_vec_t *replacees, pkg_vec_t *orphans)
++{
++    unsigned int i;
++    pkg_t *old_pkg;
++
++    if (opkg_config->download_only)
++        return;
++
++    pkg_vec_insert(pkgs_to_install, pkg);
++
++    for (i = 0; i < pkgs_to_install->len; i++) {
++        old_pkg = pkg_hash_fetch_installed_by_name(pkgs_to_install->pkgs[i]->name);
++        if (old_pkg)
++            pkg_get_orphan_dependents(old_pkg, pkgs_to_install, replacees, orphans);
++    }
++
++    pkgs_to_install->len--;
++}
++
+ 
+ /*
+  * Returns number of the number of packages depending on the packages provided by this package.
+@@ -267,8 +316,8 @@ int opkg_get_autoinstalled_pkgs(pkg_t *pkg, pkg_vec_t *dependent_pkgs)
+             if (!p->auto_installed)
+                 continue;
+ 
+-            n_deps = pkg_has_installed_dependents(p, NULL);
+-            if (n_deps == 1) {
++            n_deps = count_other_dependents(p, pkg);
++            if (n_deps == 0) {
+                 opkg_msg(NOTICE,
+                          "%s was autoinstalled and is "
+                          "now orphaned, will remove.\n", p->name);
+@@ -428,12 +477,12 @@ static int is_provides_installed(pkg_t *pkg, int strict)
+     return ret;
+ }
+ 
+-static int calculate_dependencies_for(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pkg_vec_t *replacees, pkg_vec_t *orphans)
++static int calculate_dependencies_for(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pkg_vec_t *replacees)
+ {
+     unsigned int i;
+     int err = 0;
+     pkg_vec_t *depends = pkg_vec_alloc();
+-    pkg_t *dep, *old_pkg;
++    pkg_t *dep;
+     char **tmp, **unresolved = NULL;
+     int ndepends;
+ 
+@@ -486,7 +535,7 @@ static int calculate_dependencies_for(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pk
+                     goto cleanup;
+                 }
+                 pkg_vec_insert(dep->wanted_by, pkg);
+-                if (calculate_dependencies_for(dep, pkgs_to_install, replacees, orphans)) {
++                if (calculate_dependencies_for(dep, pkgs_to_install, replacees)) {
+                     err = -1;
+                     goto cleanup;
+                 }
+@@ -495,15 +544,7 @@ static int calculate_dependencies_for(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pk
+                 if (opkg_config->download_only)
+                     continue;
+ 
+-                old_pkg = pkg_hash_fetch_installed_by_name(dep->name);
+-
+                 pkg_get_installed_replacees(dep, replacees);
+-                /* DPKG_INCOMPATIBILITY:
+-                 * For upgrades, dpkg and apt-get will not remove orphaned dependents.
+-                 * Apt-get will instead tell the user to use apt-get autoremove to remove
+-                 * the autoinstalled orphaned package if it is no longer needed */
+-                if (old_pkg)
+-                    pkg_get_orphan_dependents(dep, old_pkg, orphans);
+             }
+         }
+ 
+@@ -538,7 +579,7 @@ static int calculate_dependencies_for(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pk
+                 err = -1;
+                 goto cleanup;
+             }
+-            if (calculate_dependencies_for(dep, pkgs_to_install, replacees, orphans)) {
++            if (calculate_dependencies_for(dep, pkgs_to_install, replacees)) {
+                 err = -1;
+                 goto cleanup;
+             }
+@@ -547,11 +588,7 @@ static int calculate_dependencies_for(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pk
+             if (opkg_config->download_only)
+                 continue;
+ 
+-            old_pkg = pkg_hash_fetch_installed_by_name(dep->name);
+-
+             pkg_get_installed_replacees(dep, replacees);
+-            if (old_pkg)
+-                pkg_get_orphan_dependents(dep, old_pkg, replacees);
+         }
+     }
+ 
+@@ -581,12 +618,13 @@ int internal_solver_solv(typeId  transactionType, pkg_t *pkg, pkg_vec_t *pkgs_to
+ 
+     /* pkg already installed case */
+     if (pkg->state_status == SS_INSTALLED && opkg_config->nodeps == 0) {
+-        err = calculate_dependencies_for(pkg, pkgs_to_install, replacees, orphans);
++        err = calculate_dependencies_for(pkg, pkgs_to_install, replacees);
+         if (err)
+             return -1;
+ 
+         opkg_msg(NOTICE, "Package %s is already installed on %s.\n", pkg->name,
+                  pkg->dest->name);
++        get_orphans(pkg, pkgs_to_install, replacees, orphans);
+         return 0;
+     }
+ 
+@@ -604,7 +642,7 @@ int internal_solver_solv(typeId  transactionType, pkg_t *pkg, pkg_vec_t *pkgs_to
+ 
+     /* solve install operation for pkg */
+     if (opkg_config->nodeps == 0) {
+-        err = calculate_dependencies_for(pkg, pkgs_to_install, replacees, orphans);
++        err = calculate_dependencies_for(pkg, pkgs_to_install, replacees);
+         if (err)
+             return -1;
+     }
+@@ -612,13 +650,15 @@ int internal_solver_solv(typeId  transactionType, pkg_t *pkg, pkg_vec_t *pkgs_to
+     if (opkg_config->download_only)
+         return 0;
+ 
+-    /* add orphans for top level pkg */
+-    if (old_pkg)
+-        pkg_get_orphan_dependents(pkg, old_pkg, orphans);
+-
+     /* add top level pkg replacees to replacees vector */
+     pkg_get_installed_replacees(pkg, replacees);
+ 
++    /* DPKG_INCOMPATIBILITY:
++     * For upgrades, dpkg and apt-get will not remove orphaned dependents.
++     * Apt-get will instead tell the user to use apt-get autoremove to remove
++     * the autoinstalled orphaned package if it is no longer needed */
++    get_orphans(pkg, pkgs_to_install, replacees, orphans);
++
+     return 0;
+ }
+ 
+diff --git a/tests/Makefile b/tests/Makefile
+index a2fdca2..5866695 100644
+--- a/tests/Makefile
++++ b/tests/Makefile
+@@ -102,7 +102,9 @@ REGRESSION_TESTS := core/01_install.py \
+ 		    misc/failed_upgrade.py \
+ 		    misc/filelist_does_not_fit.py \
+ 		    misc/filelist_does_not_grow.py \
++		    misc/half_installed_dependents.py \
+ 		    misc/installed_version_stays.py \
++		    misc/orphan_still_needed.py \
+ 		    misc/reinstall_needed_version.py \
+ 		    misc/status_does_not_fit.py \
+ 		    misc/status_not_written_over.py \
+diff --git a/tests/misc/half_installed_dependents.py b/tests/misc/half_installed_dependents.py
+new file mode 100755
+index 0000000..b4fbfe6
+--- /dev/null
++++ b/tests/misc/half_installed_dependents.py
+@@ -0,0 +1,65 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# Something that was installed for a package goes with it, unless another
++# package needs it. A package that is only half installed is no exception.
++
++import os
++import opk, cfg, opkgcl
++
++opk.regress_init()
++
++status_path = "{}{}/lib/opkg/status".format(cfg.offline_root, os.environ["VARDIR"])
++
++
++def publish(version, **control):
++    o = opk.OpkGroup()
++    o.add(Package="shared", Version="1.0")
++    o.add(Package="alone", Version="1.0")
++    o.add(Package="other", Version="1.0", Depends="shared")
++    o.add(Package="app", Version=version, **control)
++    o.write_opk()
++    o.write_list()
++    opkgcl.update()
++
++
++def install(half):
++    publish("1.0", Depends="shared, alone")
++    opkgcl.install("app")
++    opkgcl.install("other")
++    for name in ["shared", "alone"]:
++        if not opkgcl.is_autoinstalled(name):
++            opk.fail("Package '{}' was not installed automatically.".format(name))
++    if not half:
++        return
++    with open(status_path) as f:
++        entries = f.read().split("\n\n")
++    with open(status_path, "w") as f:
++        for entry in entries:
++            if entry.startswith("Package: app\n"):
++                entry = entry.replace(" installed\n", " half-installed\n")
++            f.write(entry + "\n\n" if entry.strip() else "")
++    if not opkgcl.state("app").endswith(" half-installed"):
++        opk.fail("Package 'app' does not count as half installed.")
++
++
++def check(what):
++    if opkgcl.state("shared") is None:
++        opk.fail("Package 'other' needs 'shared', but {} removed it.".format(what))
++    if opkgcl.state("alone") is not None:
++        opk.fail("No package needs 'alone' any more, but {} did not remove it.".format(what))
++
++
++for half in [False, True]:
++    install(half)
++    if opkgcl.remove("app", "--autoremove") != 0 or opkgcl.state("app") is not None:
++        opk.fail("Package 'app' was not removed.")
++    check("removing 'app'")
++
++    install(half)
++    publish("2.0")
++    opkgcl.upgrade("app")
++    if not opkgcl.is_installed("app", "2.0"):
++        opk.fail("Package 'app' was not upgraded.")
++    check("the upgrade of 'app'")
++    opkgcl.remove("app")
+diff --git a/tests/misc/orphan_still_needed.py b/tests/misc/orphan_still_needed.py
+new file mode 100755
+index 0000000..46c5cb5
+--- /dev/null
++++ b/tests/misc/orphan_still_needed.py
+@@ -0,0 +1,81 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# Something that was only installed for a package goes when a new version of that
++# package no longer needs it. It has to stay if another package of the same step
++# needs it, even though that one is not installed yet. If one of them replaces it,
++# it is not removed a second time. If it cannot be removed, the upgrade goes on.
++
++import opk, cfg, opkgcl
++
++LIB = dict(Package="lib", Version="1.0", Provides="virtual")
++APP = dict(Package="app", Version="1.0", Depends="lib")
++APP_2 = dict(Package="app", Version="2.0")
++
++STAYS = "1.0 install installed"
++GOES = None
++
++
++def publish(prerm, *pkgs):
++    o = opk.OpkGroup()
++    o.add(**LIB).prerm = prerm
++    for control in pkgs:
++        o.add(**control)
++    o.write_opk()
++    o.write_list()
++    opkgcl.update()
++
++
++def check(what, before, after, command, lib, prerm=None):
++    opk.regress_init()
++    publish(prerm, APP, *before)
++    opkgcl.install(before[0]["Package"] if before else "app")
++    if not opkgcl.is_autoinstalled("lib"):
++        opk.fail("Package 'lib' was not installed automatically.")
++    publish(prerm, *after)
++    (status, output) = opkgcl.opkgcl("--force-postinstall " + command)
++    if status != 0 or any(not opkgcl.is_installed(new["Package"], new["Version"]) for new in after):
++        opk.fail("{} package 'lib': not everything was installed:\n{}".format(what, output))
++    if opkgcl.state("lib") != lib:
++        opk.fail("{} package 'lib', but the state of that is {}:\n{}".format(what, opkgcl.state("lib"), output))
++    if lib and not prerm and "orphaned" in output:
++        opk.fail("{} package 'lib', but it was taken for an orphan:\n{}".format(what, output))
++
++
++check("A new package needs", [],
++      [dict(APP_2, Depends="new"), dict(Package="new", Version="1.0", Depends="lib")], "upgrade app", STAYS)
++check("A new package needs what is provided by", [],
++      [dict(APP_2, Depends="new"), dict(Package="new", Version="1.0", Depends="virtual")], "upgrade app", STAYS)
++check("A new package needs either another one or", [],
++      [dict(APP_2, Depends="new"), dict(Package="new", Version="1.0", Depends="missing | lib")], "upgrade app", STAYS)
++check("A new package recommends", [],
++      [dict(APP_2, Depends="new"), dict(Package="new", Version="1.0", Recommends="lib")], "upgrade app", STAYS)
++check("The new version needs in advance", [],
++      [dict(APP_2, **{"Pre-Depends": "lib"})], "upgrade app", STAYS)
++check("A new package needs what is only provided by another version of", [],
++      [dict(APP_2, Depends="new"), dict(Package="new", Version="1.0", Depends="other"),
++       dict(LIB, Version="2.0", Provides="other")], "upgrade app", "2.0 install installed")
++check("The package that is installed needs", [],
++      [APP_2, dict(Package="top", Version="1.0", Depends="app (>= 2.0), lib")], "install top", STAYS)
++
++MERGED = dict(Provides="lib", Replaces="lib", Conflicts="lib")
++TOP = dict(Package="top", Version="1.0", Depends="app")
++TOP_2 = dict(Package="top", Version="2.0", Depends="app (>= 2.0)")
++
++check("Nothing needs", [], [APP_2], "upgrade app", GOES)
++check("The new package does not need", [],
++      [dict(APP_2, Depends="new"), dict(Package="new", Version="1.0")], "upgrade app", GOES)
++check("The new version of a dependency does not need", [TOP], [APP_2, TOP_2], "upgrade top", GOES)
++
++check("The new version replaces", [], [dict(APP_2, **MERGED)], "upgrade app", GOES)
++check("The new version of a dependency replaces", [TOP], [dict(APP_2, **MERGED), TOP_2], "upgrade top", GOES)
++check("A package that needs the new version replaces", [TOP],
++      [APP_2, dict(TOP_2, **MERGED)], "upgrade top", GOES)
++check("A new package replaces", [TOP],
++      [APP_2, dict(TOP_2, Depends="app (>= 2.0), new"), dict(Package="new", Version="1.0", **MERGED)],
++      "upgrade top", GOES)
++
++REFUSES = dict(lib="1.0 deinstall installed", prerm="#!/bin/sh\nexit 1\n")
++
++check("The new version does not get rid of", [], [APP_2], "upgrade app", **REFUSES)
++check("The new version of a dependency does not get rid of", [TOP], [APP_2, TOP_2], "upgrade top", **REFUSES)
+diff --git a/tests/opk.py b/tests/opk.py
+index ded559c..57f4b9b 100644
+--- a/tests/opk.py
++++ b/tests/opk.py
+@@ -30,6 +30,7 @@ class Opk:
+         'Maintainer',
+         'OE',
+         'Package',
++        'Pre-Depends',
+         'Priority',
+         'Provides',
+         'Recommends',

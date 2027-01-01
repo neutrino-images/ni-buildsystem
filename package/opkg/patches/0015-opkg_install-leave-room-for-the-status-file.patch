@@ -1,0 +1,319 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: developers <developers@tuxbox-neutrino.org>
+Date: Wed, 23 Dec 2026 20:01:20 +0100
+Subject: [PATCH 15/18] opkg_install: leave room for the status file
+
+The status file is written at the end, when all packages are there. If a
+new package fits but its entry does not, the old status file is kept: opkg
+ends with an error, but the files stay, and as opkg does not know of them,
+it cannot remove them either. That takes room away from a disk that is
+full already.
+
+Set aside 32 KiB for the status file when a new package is unpacked. If
+they are not there, the package is taken away again like one whose files do
+not fit. An entry has some 300 bytes, so that is enough for some 100
+packages. If more is needed, all is as before, and the next attempt with
+enough room completes it. --force-space turns this off, as it does the
+check before a package is unpacked.
+
+The number of free blocks would not do for this, as ext4 counts up to 4096
+blocks that it keeps for itself. Only where no room can be set aside, as on
+UBIFS and JFFS2, that number has to do. The file cannot be written over
+there either, so a copy of it has to fit as well.
+
+Only a package that is entirely new is taken away. The entry of a new
+version takes the place of the old one, and one that made way for another
+package and comes back, as that cannot be installed, had its place before.
+
+Upstream-Status: Pending
+
+Authored with AI assistance
+---
+ libopkg/file_util.c                |  23 +++++
+ libopkg/file_util.h                |   1 +
+ libopkg/opkg_install.c             |  45 +++++++++
+ tests/Makefile                     |   1 +
+ tests/misc/room_for_status_file.py | 145 +++++++++++++++++++++++++++++
+ 5 files changed, 215 insertions(+)
+ create mode 100755 tests/misc/room_for_status_file.py
+
+diff --git a/libopkg/file_util.c b/libopkg/file_util.c
+index 6af21bc..70c942c 100644
+--- a/libopkg/file_util.c
++++ b/libopkg/file_util.c
+@@ -639,6 +639,29 @@ static int file_overwrite(const char *file_name, const char *data, size_t size)
+     return r;
+ }
+ 
++/* Set aside the room for giving a file new content that is up to this much
++ * longer than the old one. It is free again as soon as the file has got new
++ * content. Returns 0, or the reason why not.
++ */
++int file_set_room_aside(const char *file_name, off_t more)
++{
++    struct stat st;
++    int error;
++    int fd;
++
++    fd = open(file_name, O_RDWR);
++    if (fd == -1)
++        return errno;
++
++    if (fstat(fd, &st) == 0)
++        error = set_room_aside(fd, st.st_size, st.st_size + more);
++    else
++        error = errno;
++
++    close(fd);
++    return error;
++}
++
+ /* Give a file new content. If that fails, the reason is in errno and the file
+  * is what it was before.
+  */
+diff --git a/libopkg/file_util.h b/libopkg/file_util.h
+index d77baad..656aa5d 100644
+--- a/libopkg/file_util.h
++++ b/libopkg/file_util.h
+@@ -42,6 +42,7 @@ char *file_sha256sum_alloc(const char *file_name);
+ int rm_r(const char *path);
+ int file_decompress(const char *in, const char *out);
+ int file_gz_compress(const char *filename);
++int file_set_room_aside(const char *file_name, off_t more);
+ int file_replace(const char *file_name, const char *data, size_t size);
+ 
+ /* Buffer size used for extracting files from archives. */
+diff --git a/libopkg/opkg_install.c b/libopkg/opkg_install.c
+index 4de41a1..11b6360 100644
+--- a/libopkg/opkg_install.c
++++ b/libopkg/opkg_install.c
+@@ -24,7 +24,9 @@
+ #include <time.h>
+ #include <signal.h>
+ #include <unistd.h>
++#include <errno.h>
+ #include <sys/stat.h>
++#include <sys/statvfs.h>
+ #include <stdlib.h>
+ 
+ #include "pkg.h"
+@@ -923,6 +925,40 @@ static int install_data_files(pkg_t * pkg)
+     return 0;
+ }
+ 
++/* What a new package has to leave free for the status file. That is written at
++ * the end, when all packages are there, and takes some 300 bytes for each.
++ */
++#define ROOM_FOR_STATUS_FILE (32 * 1024)
++
++/* Set the room for the status file aside or, where that is not possible, see
++ * whether it is there. Returns 0, or the reason why not.
++ */
++static int keep_room_for_status_file(pkg_t * pkg)
++{
++    struct stat st;
++    struct statvfs f;
++    unsigned long long room = ROOM_FOR_STATUS_FILE;
++    int error;
++
++    if (opkg_config->force_space)
++        return 0;
++
++    error = file_set_room_aside(pkg->dest->status_file_name, room);
++    if (error == 0 || error == ENOSPC)
++        return error;
++
++    /* The file cannot be written over then, so a copy of it has to fit. */
++    if (stat(pkg->dest->status_file_name, &st) == 0)
++        room += st.st_size;
++
++    /* A file system without a limit does not tell a number of blocks. */
++    if (statvfs(pkg->dest->info_dir, &f) == -1 || f.f_blocks == 0
++            || (unsigned long long)f.f_bfree * f.f_frsize >= room)
++        return 0;
++
++    return ENOSPC;
++}
++
+ static int resolve_conffiles(pkg_t * pkg)
+ {
+     conffile_list_elt_t *iter;
+@@ -1162,6 +1198,15 @@ static int unpack_pkg(pkg_t * pkg, pkg_t * old_pkg)
+         goto pkg_is_hosed;
+     }
+ 
++    /* What made way for another package and comes back has its entry already. */
++    if (is_new && !(pkg->state_flag & SF_REPLACE)) {
++        errno = keep_room_for_status_file(pkg);
++        if (errno != 0) {
++            opkg_perror(ERROR, "There is no room left for the status file");
++            goto pkg_is_hosed;
++        }
++    }
++
+     err = check_data_file_clashes_change(pkg, old_pkg);
+     if (err) {
+         opkg_msg(ERROR,
+diff --git a/tests/Makefile b/tests/Makefile
+index ca35ae3..18fcd55 100644
+--- a/tests/Makefile
++++ b/tests/Makefile
+@@ -111,6 +111,7 @@ REGRESSION_TESTS := core/01_install.py \
+ 		    misc/list_does_not_fit.py \
+ 		    misc/orphan_still_needed.py \
+ 		    misc/reinstall_needed_version.py \
++		    misc/room_for_status_file.py \
+ 		    misc/status_does_not_fit.py \
+ 		    misc/status_not_written_over.py \
+ 		    misc/unsatisfied_upgrade.py \
+diff --git a/tests/misc/room_for_status_file.py b/tests/misc/room_for_status_file.py
+new file mode 100755
+index 0000000..1853709
+--- /dev/null
++++ b/tests/misc/room_for_status_file.py
+@@ -0,0 +1,145 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# A new package that leaves no room for the status file does not fit. Otherwise
++# its files would stay, and opkg would not know of them.
++
++import os
++import subprocess
++import opk, cfg, opkgcl
++
++opk.mount_root("tmpfs", "size=2m")
++opk.regress_init()
++
++status_file = "{}{}/lib/opkg/status".format(cfg.offline_root, os.environ["VARDIR"])
++info_dir = "{}{}/lib/opkg/info".format(cfg.offline_root, os.environ["VARDIR"])
++filler = "{}/filler".format(cfg.offline_root)
++packages = ["b{}".format(i) for i in range(10)]
++
++
++def publish(version):
++    o = opk.OpkGroup()
++    o.add(Package="a", Version="1.0")
++    for name in packages:
++        # A long entry for the status file.
++        suggested = ", ".join("package-{:05d}".format(i) for i in range(70))
++        b = opk.Opk(Package=name, Version=version, Suggests=suggested)
++        with open(name, "w") as f:
++            f.write(version)
++        b.write(data_files=[name])
++        o.addOpk(b)
++    o.write_opk()
++    o.write_list()
++    opkgcl.update()
++
++
++def run(command, blocks):
++    """Run a command with this number of blocks left on the disk."""
++    f = os.statvfs(cfg.offline_root)
++    with open(filler, "wb") as disk:
++        disk.write(bytes((f.f_bfree - blocks) * f.f_frsize))
++    result = opkgcl.opkgcl("--force-postinstall " + command)
++    os.unlink(filler)
++    return result
++
++
++def left_of(name):
++    left = [name] if os.path.exists(os.path.join(cfg.offline_root, name)) else []
++    return left + [file for file in os.listdir(info_dir) if file.startswith(name + ".")]
++
++
++publish("1.0")
++
++# There is no status file yet, in which room could be set aside.
++(status, output) = run("install a", 6)
++if status == 0 or os.strerror(28) not in output or left_of("a"):
++    opk.fail("The first package was installed on a full disk:\n" + output)
++os.unlink(status_file)
++if run("install a", 64)[0] != 0 or not opkgcl.is_installed("a"):
++    opk.fail("The first package was not installed, although there was room.")
++
++install = "install " + " ".join(packages)
++refused = -1
++for blocks in range(64):
++    (status, output) = run(install, blocks)
++
++    if not opkgcl.is_installed("a", "1.0"):
++        opk.fail("{} blocks: package 'a' got lost.".format(blocks))
++    missing = [name for name in packages if not opkgcl.is_installed(name, "1.0")]
++    for name in missing:
++        if opkgcl.state(name) or left_of(name):
++            opk.fail("{} blocks: something is left of package '{}': {}".format(blocks, name, left_of(name)))
++    opkgcl.remove(" ".join(packages))
++
++    if not missing and status == 0:
++        break
++    refused = blocks
++    if not missing:
++        opk.fail("{} blocks: all is there, but opkg reports an error.".format(blocks))
++    if status == 0:
++        opk.fail("{} blocks: {} are not there, but opkg reports no error.".format(blocks, missing))
++    if os.strerror(28) not in output:
++        opk.fail("{} blocks: the output does not say what is wrong:\n{}".format(blocks, output))
++
++if refused == -1 or status != 0:
++    opk.fail("The packages were installed on a full disk, or on none.")
++
++if run("--force-space " + install, refused)[0] != 0:
++    opk.fail("The packages were not installed with --force-space.")
++
++# What a new package leaves free is there for the status file only. The upgrade
++# that follows takes all the rest.
++o = opk.OpkGroup()
++new = opk.Opk(Package="new", Suggests=", ".join("package-{:05d}".format(i) for i in range(700)))
++new.write()
++o.addOpk(new)
++large = opk.Opk(Package="large", Version="2.0")
++names = ["large{}".format(i) for i in range(40)]
++for name in names:
++    with open(name, "wb") as f:
++        f.write(os.urandom(4096))
++large.write(data_files=names)
++o.addOpk(large)
++o.write_list()
++for blocks in range(12, 36):
++    opk.Opk(Package="large").write()
++    opkgcl.install("large_1.0_all.opk")
++    opkgcl.update()
++    (status, output) = run("install new large", blocks)
++    if status == 0 or os.strerror(28) not in output:
++        opk.fail("{} blocks: package 'large' was installed on a full disk:\n{}".format(blocks, output))
++    if not opkgcl.is_installed("new") and left_of("new"):
++        opk.fail("{} blocks: opkg does not know of package 'new':\n{}".format(blocks, output))
++    opkgcl.remove("new large")
++
++# The entry of a new version takes the place of the old one.
++publish("2.0")
++if run("upgrade b0", 6)[0] != 0 or not opkgcl.is_installed("b0", "2.0"):
++    opk.fail("The new version was not installed.")
++
++# A package that made way for another one comes back if that is not installed.
++# It has its place in the status file already.
++o = opk.OpkGroup()
++for name in ("old1", "old2"):
++    old = opk.Opk(Package=name)
++    if name == "old2":
++        old.prerm = "#!/bin/sh\nexit 1\n"
++    old.write()
++    o.addOpk(old)
++o.add(Package="new", Replaces="old1, old2", Conflicts="old1, old2")
++o.write_opk()
++o.write_list()
++opkgcl.update()
++opkgcl.install("old1 old2")
++(status, output) = run("install new", 6)
++if "Removing old1" not in output or status == 0 or opkgcl.is_installed("new"):
++    opk.fail("Package 'old2' did not stay in the way of 'new':\n{}".format(output))
++if not opkgcl.is_installed("old1"):
++    opk.fail("Package 'old1' did not come back:\n{}".format(output))
++
++# The size of a file system can be unknown.
++if subprocess.call(["mount", "-t", "tmpfs", "-o", "size=0", "none", cfg.offline_root]) == 0:
++    opk.regress_init()
++    publish("1.0")
++    if opkgcl.install("b0") != 0:
++        opk.fail("Nothing was installed on a file system without a limit.")

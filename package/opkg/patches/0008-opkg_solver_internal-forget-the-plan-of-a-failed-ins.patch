@@ -1,0 +1,292 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: developers <developers@tuxbox-neutrino.org>
+Date: Wed, 23 Dec 2026 20:11:11 +0100
+Subject: [PATCH 08/18] opkg_solver_internal: forget the plan of a failed
+ install
+
+Before opkg finds that something a package needs is in conflict with an
+installed package, it has marked all that the package needs as to be
+installed. The marks stay, and count as if these packages were there. The
+next package of the same command is refused if it is in conflict with one
+of them, or installed without what it needs if one of them provides that.
+The marks get into the status file as well: an installed package that is in
+conflict with one of them cannot be upgraded any more.
+
+The dependencies of a package are looked at once per run, too. After a
+failure that lets a later package of the same command pass without them.
+
+Take the marks back if the plan fails, and look at the dependencies again
+after that. Ignore the marks an earlier run has left in the status file.
+The libsolv solver tries to install these packages, so it still gets them.
+
+Upstream-Status: Pending
+
+Authored with AI assistance
+---
+ libopkg/pkg_hash.c                            | 11 +++
+ .../solvers/internal/opkg_solver_internal.c   | 57 ++++++++++-
+ .../solvers/internal/opkg_solver_internal.h   |  1 +
+ tests/Makefile                                |  1 +
+ tests/misc/failed_plan.py                     | 97 +++++++++++++++++++
+ 5 files changed, 162 insertions(+), 5 deletions(-)
+ create mode 100755 tests/misc/failed_plan.py
+
+diff --git a/libopkg/pkg_hash.c b/libopkg/pkg_hash.c
+index 3ca1804..1034412 100644
+--- a/libopkg/pkg_hash.c
++++ b/libopkg/pkg_hash.c
+@@ -154,6 +154,17 @@ static int pkg_hash_add_from_file(const char *file_name, pkg_src_t * src,
+             continue;
+         }
+ 
++#ifdef HAVE_SOLVER_INTERNAL
++        /* An earlier run was going to install it, but did not. */
++        if (is_status_file && pkg->state_status == SS_NOT_INSTALLED
++                && pkg->state_want == SW_INSTALL && !(pkg->state_flag & SF_HOLD)) {
++            opkg_msg(DEBUG, "Package %s was only planned, ignoring.\n", pkg->name);
++            pkg_deinit(pkg);
++            free(pkg);
++            continue;
++        }
++#endif
++
+         hash_insert_pkg(pkg, is_status_file);
+ 
+     } while (!feof(fp));
+diff --git a/libopkg/solvers/internal/opkg_solver_internal.c b/libopkg/solvers/internal/opkg_solver_internal.c
+index 08ff512..a8e4b0a 100644
+--- a/libopkg/solvers/internal/opkg_solver_internal.c
++++ b/libopkg/solvers/internal/opkg_solver_internal.c
+@@ -477,7 +477,7 @@ static int is_provides_installed(pkg_t *pkg, int strict)
+     return ret;
+ }
+ 
+-static int calculate_dependencies_for(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pkg_vec_t *replacees)
++static int calculate_dependencies_for(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pkg_vec_t *replacees, pkg_vec_t *planned)
+ {
+     unsigned int i;
+     int err = 0;
+@@ -535,7 +535,7 @@ static int calculate_dependencies_for(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pk
+                     goto cleanup;
+                 }
+                 pkg_vec_insert(dep->wanted_by, pkg);
+-                if (calculate_dependencies_for(dep, pkgs_to_install, replacees)) {
++                if (calculate_dependencies_for(dep, pkgs_to_install, replacees, planned)) {
+                     err = -1;
+                     goto cleanup;
+                 }
+@@ -557,6 +557,8 @@ static int calculate_dependencies_for(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pk
+         if (depends->pkgs[i]->dest == NULL) {
+             depends->pkgs[i]->dest = pkg->dest;
+         }
++        if (depends->pkgs[i]->state_want != SW_INSTALL)
++            pkg_vec_insert(planned, depends->pkgs[i]);
+         depends->pkgs[i]->state_want = SW_INSTALL;
+     }
+ 
+@@ -579,7 +581,7 @@ static int calculate_dependencies_for(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pk
+                 err = -1;
+                 goto cleanup;
+             }
+-            if (calculate_dependencies_for(dep, pkgs_to_install, replacees)) {
++            if (calculate_dependencies_for(dep, pkgs_to_install, replacees, planned)) {
+                 err = -1;
+                 goto cleanup;
+             }
+@@ -598,6 +600,51 @@ cleanup:
+     return err;
+ }
+ 
++static void forget_visits(const char *name, void *entry, void *data)
++{
++    abstract_pkg_t *ab_pkg = (abstract_pkg_t *) entry;
++    unsigned int i;
++
++    ab_pkg->dependencies_checked = 0;
++    for (i = 0; ab_pkg->pkgs && i < ab_pkg->pkgs->len; i++)
++        ab_pkg->pkgs->pkgs[i]->wanted_by->len = 0;
++}
++
++/*
++ * A transaction failed, so what it went through may still be missing. The next
++ * one has to look at all of it again.
++ */
++void internal_solver_forget_visits(void)
++{
++    hash_table_foreach(&opkg_config->pkg_hash, forget_visits, NULL);
++}
++
++/*
++ * Finds out what else has to be installed for pkg. If that fails, nothing is
++ * left of the plan.
++ */
++static int plan_dependencies_for(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pkg_vec_t *replacees)
++{
++    unsigned int i;
++    int err;
++    pkg_vec_t *planned = pkg_vec_alloc();
++
++    err = calculate_dependencies_for(pkg, pkgs_to_install, replacees, planned);
++    if (err) {
++        for (i = 0; i < planned->len; i++) {
++            pkg_t *dep = planned->pkgs[i];
++
++            /* If one that is not installed is on hold, it is to stay away. */
++            dep->state_want = dep->state_flag & SF_HOLD ? SW_DEINSTALL : SW_UNKNOWN;
++        }
++        internal_solver_forget_visits();
++    }
++
++    pkg_vec_free(planned);
++
++    return err;
++}
++
+ int internal_solver_solv(typeId  transactionType, pkg_t *pkg, pkg_vec_t *pkgs_to_install, pkg_vec_t *replacees, pkg_vec_t *orphans)
+ {
+     int err = 0;
+@@ -618,7 +665,7 @@ int internal_solver_solv(typeId  transactionType, pkg_t *pkg, pkg_vec_t *pkgs_to
+ 
+     /* pkg already installed case */
+     if (pkg->state_status == SS_INSTALLED && opkg_config->nodeps == 0) {
+-        err = calculate_dependencies_for(pkg, pkgs_to_install, replacees);
++        err = plan_dependencies_for(pkg, pkgs_to_install, replacees);
+         if (err)
+             return -1;
+ 
+@@ -642,7 +689,7 @@ int internal_solver_solv(typeId  transactionType, pkg_t *pkg, pkg_vec_t *pkgs_to
+ 
+     /* solve install operation for pkg */
+     if (opkg_config->nodeps == 0) {
+-        err = calculate_dependencies_for(pkg, pkgs_to_install, replacees);
++        err = plan_dependencies_for(pkg, pkgs_to_install, replacees);
+         if (err)
+             return -1;
+     }
+diff --git a/libopkg/solvers/internal/opkg_solver_internal.h b/libopkg/solvers/internal/opkg_solver_internal.h
+index fb9bcb6..7056e49 100644
+--- a/libopkg/solvers/internal/opkg_solver_internal.h
++++ b/libopkg/solvers/internal/opkg_solver_internal.h
+@@ -35,6 +35,7 @@ typedef enum typeId typeId;
+ int pkg_has_installed_dependents(pkg_t *pkg, abstract_pkg_t ***pdependents);
+ int opkg_get_dependent_pkgs(pkg_t *pkg, abstract_pkg_t **dependents, pkg_vec_t *dependent_pkgs);
+ int opkg_get_autoinstalled_pkgs(pkg_t *pkg, pkg_vec_t *dependent_pkgs);
++void internal_solver_forget_visits(void);
+ int internal_solver_solv(typeId  transactionType, pkg_t *pkg, pkg_vec_t *pkgs_to_install, pkg_vec_t *replacees, pkg_vec_t *orphans);
+ 
+ #ifdef __cplusplus
+diff --git a/tests/Makefile b/tests/Makefile
+index 5866695..e351b17 100644
+--- a/tests/Makefile
++++ b/tests/Makefile
+@@ -99,6 +99,7 @@ REGRESSION_TESTS := core/01_install.py \
+ 		    regress/issue13758.py \
+ 		    misc/data_does_not_fit.py \
+ 		    misc/failed_install.py \
++		    misc/failed_plan.py \
+ 		    misc/failed_upgrade.py \
+ 		    misc/filelist_does_not_fit.py \
+ 		    misc/filelist_does_not_grow.py \
+diff --git a/tests/misc/failed_plan.py b/tests/misc/failed_plan.py
+new file mode 100755
+index 0000000..3eb892e
+--- /dev/null
++++ b/tests/misc/failed_plan.py
+@@ -0,0 +1,97 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# If a package cannot be installed, what opkg was going to install for it does
++# not count as if it was there.
++
++import os
++import opk, cfg, opkgcl
++
++opk.regress_init()
++
++status_file = "{}{}/lib/opkg/status".format(cfg.offline_root, os.environ["VARDIR"])
++
++
++def pkg(name, version="1.0", **control):
++    return dict(Package=name, Version=version, **control)
++
++
++def publish(*packages):
++    o = opk.OpkGroup()
++    for control in packages:
++        o.add(**control)
++    o.write_opk()
++    o.write_list()
++    opkgcl.update()
++
++
++def start(*packages, entry=None):
++    """Begin with nothing installed, and maybe with an entry in the status file."""
++    opkgcl.remove("'*'", "--force-depends")
++    os.makedirs(os.path.dirname(status_file), exist_ok=True)
++    with open(status_file, "w") as f:
++        if entry:
++            f.write("Package: {}\nVersion: 1.0\nArchitecture: all\nStatus: {}\n\n".format(*entry))
++    publish(*packages)
++
++
++def run(what, fails, **expected):
++    """Run a command and compare the packages opkg knows with the expected ones. For
++    each the version will do, if it is to be installed.
++    """
++    status, output = opkgcl.opkgcl("--force-postinstall " + what)
++    if (status != 0) != fails:
++        opk.fail("{}: opkg ends with {}:\n{}".format(what, status, output))
++    with open(status_file) as f:
++        names = [line.split()[1] for line in f if line.startswith("Package: ")]
++    found = {name: opkgcl.state(name) for name in names}
++    expected = {name: entry if " " in entry else entry + " install installed"
++                for name, entry in expected.items()}
++    if found != expected:
++        opk.fail("{}: there should be {}, but there is {}.".format(what, expected, found))
++    return output
++
++
++for flag in ["", "--combine "]:
++    # It is not in conflict with an installed package, now or later.
++    start(pkg("old", Conflicts="new"), pkg("new"), pkg("app", Depends="new"), pkg("other"))
++    run("install old", False, old="1.0")
++    run(flag + "install app other", True, old="1.0", other="1.0")
++    publish(pkg("old", "2.0", Conflicts="new"), pkg("new"), pkg("app", Depends="new"), pkg("other"))
++    run(flag + "upgrade", False, old="2.0", other="1.0")
++
++    # Nor is it in conflict with the next package, or taken for what that one needs.
++    packages = [pkg("app", Depends="one, two"), pkg("one", Conflicts="two", Provides="three"),
++                pkg("two"), pkg("three"), pkg("user", Depends="three")]
++    start(*packages)
++    run(flag + "install app one", True, one="1.0")
++    start(*packages)
++    run(flag + "install app user", True, three="1.0", user="1.0")
++
++    # The next package can still have it as a recommended one.
++    start(pkg("app", Depends="one, two"), pkg("one", Conflicts="two"), pkg("two"),
++          pkg("user", Recommends="two"))
++    run(flag + "install app user", True, two="1.0", user="1.0")
++
++    # What a package needs is looked for once more.
++    start(pkg("app", Depends="other, nowhere"), pkg("other", Depends="elsewhere"), pkg("third"))
++    run(flag + "install app other third", True, third="1.0")
++
++    # It is still installed first.
++    start(pkg("app", Depends="user, one, two"), pkg("one", Conflicts="two"), pkg("two"),
++          pkg("user", Depends="other"), pkg("other"), pkg("next", Depends="user"))
++    output = run(flag + "install app next", True, other="1.0", user="1.0", next="1.0")
++    if output.index("Installing other ") > output.index("Installing user "):
++        opk.fail("Package 'user' was installed before 'other', which it needs.")
++
++    # An earlier version of opkg may have left an entry.
++    start(pkg("old", Conflicts="new"), pkg("new"), entry=("new", "install ok not-installed"))
++    run(flag + "install old", False, old="1.0")
++
++    # The entry of a package on hold is there on purpose.
++    start(pkg("app", Depends="one, two"), pkg("one", Conflicts="two"), pkg("two"), pkg("other"),
++          entry=("two", "deinstall hold not-installed"))
++    run(flag + "install app other", True, two="1.0 deinstall not-installed", other="1.0")
++
++opkgcl.remove("'*'", "--force-depends")
++os.unlink(status_file)

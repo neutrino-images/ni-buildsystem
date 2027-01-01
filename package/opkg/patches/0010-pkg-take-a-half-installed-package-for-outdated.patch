@@ -1,0 +1,680 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: developers <developers@tuxbox-neutrino.org>
+Date: Wed, 23 Dec 2026 19:03:53 +0100
+Subject: [PATCH 10/18] pkg: take a half installed package for outdated
+
+If an install fails on the way, the package is only half installed. As
+long as no feed has a later version than the recorded one, "opkg install"
+still calls it up to date and ends with 0. "opkg upgrade" without a name
+and "opkg list-upgradable" pass over it even if there is one.
+
+Take a half installed package for older than any version of it. Every
+command that installs or upgrades packages then replaces it with what the
+feed has, be it the same or an earlier version. Nor does a half installed
+package stand in for another one that it provides any more.
+
+If a package stays half installed because no feed has it, or because an
+installed package needs another version than there is, "opkg install" and
+"opkg upgrade" say so and end with an error. The other package may be
+upgraded in the same run, so "opkg upgrade" looks at the half installed
+one once more at the end.
+
+A half installed package on hold is still passed over by "opkg upgrade".
+What an install puts in its place is on hold, too.
+
+So far a package was also recorded as half installed if nothing of it
+came to the disk, for instance because it refused to be installed. There
+is no list of its files then. Ignore such an entry, or every upgrade
+would try to install the package.
+
+Upstream-Status: Pending
+
+Authored with AI assistance
+---
+ libopkg/opkg.c                                |   4 +-
+ libopkg/opkg_install.c                        |   8 +-
+ libopkg/pkg.c                                 |  20 ++
+ libopkg/pkg.h                                 |   1 +
+ libopkg/pkg_hash.c                            |  21 +-
+ libopkg/solvers/internal/opkg_action.c        |  25 +-
+ .../solvers/internal/opkg_install_internal.c  |  18 +-
+ .../solvers/internal/opkg_install_internal.h  |   1 +
+ .../solvers/internal/opkg_solver_internal.c   |   2 +-
+ .../solvers/internal/opkg_upgrade_internal.c  |  22 +-
+ .../solvers/internal/opkg_upgrade_internal.h  |   7 +-
+ .../solvers/internal/pkg_depends_internal.c   |   2 +-
+ tests/Makefile                                |   1 +
+ tests/misc/half_installed.py                  | 232 ++++++++++++++++++
+ 14 files changed, 344 insertions(+), 20 deletions(-)
+ create mode 100755 tests/misc/half_installed.py
+
+diff --git a/libopkg/opkg.c b/libopkg/opkg.c
+index 15bae46..caeb5de 100644
+--- a/libopkg/opkg.c
++++ b/libopkg/opkg.c
+@@ -404,7 +404,7 @@ int opkg_upgrade_package(const char *package_name,
+     pdata.pkg = pkg;
+     progress(&pdata, 0, progress_callback, user_data);
+ 
+-    err = opkg_upgrade_pkg(pkg);
++    err = opkg_upgrade_pkg(pkg, NULL);
+     if (err) {
+         return -1;
+     }
+@@ -447,7 +447,7 @@ int opkg_upgrade_all(opkg_progress_callback_t progress_callback,
+         pdata.pkg = pkg;
+         progress(&pdata, 99 * i / installed->len, progress_callback, user_data);
+ 
+-        err += opkg_upgrade_pkg(pkg);
++        err += opkg_upgrade_pkg(pkg, NULL);
+     }
+     pkg_vec_free(installed);
+ 
+diff --git a/libopkg/opkg_install.c b/libopkg/opkg_install.c
+index 7186ac8..4de41a1 100644
+--- a/libopkg/opkg_install.c
++++ b/libopkg/opkg_install.c
+@@ -1185,8 +1185,14 @@ static int unpack_pkg(pkg_t * pkg, pkg_t * old_pkg)
+     opkg_msg(DEBUG, "pkg=%s old_state_flag=%x state_flag=%x\n", pkg->name,
+              old_state_flag, pkg->state_flag);
+ 
+-    if (old_pkg)
++    if (old_pkg) {
+         old_pkg->state_status = SS_NOT_INSTALLED;
++        /* A half installed package can be on hold. That goes over to the one in
++         * its place, as the old one has no entry any more.
++         */
++        pkg->state_flag |= old_pkg->state_flag & SF_HOLD;
++        old_pkg->state_flag &= ~SF_HOLD;
++    }
+ 
+     time(&pkg->installed_time);
+ 
+diff --git a/libopkg/pkg.c b/libopkg/pkg.c
+index e0f7283..d5b5170 100644
+--- a/libopkg/pkg.c
++++ b/libopkg/pkg.c
+@@ -1026,6 +1026,14 @@ int pkg_compare_versions(const pkg_t * pkg, const pkg_t * ref_pkg)
+ {
+     int r;
+ 
++    /* What is only half installed has to be installed again, so it is older than
++     * any version, the recorded one included.
++     */
++    r = (ref_pkg->state_status == SS_HALF_INSTALLED)
++            - (pkg->state_status == SS_HALF_INSTALLED);
++    if (r)
++        return r;
++
+     r = pkg_compare_versions_no_reinstall(pkg, ref_pkg);
+     if (r)
+         return r;
+@@ -1297,6 +1305,18 @@ void pkg_free_installed_files(pkg_t * pkg)
+     pkg->installed_files = NULL;
+ }
+ 
++int pkg_has_installed_files_list(const pkg_t * pkg)
++{
++    int ret;
++    char *list_file_name;
++
++    sprintf_alloc(&list_file_name, "%s/%s.list", pkg->dest->info_dir, pkg->name);
++    ret = file_exists(list_file_name);
++    free(list_file_name);
++
++    return ret;
++}
++
+ void pkg_remove_installed_files_list(pkg_t * pkg)
+ {
+     char *list_file_name;
+diff --git a/libopkg/pkg.h b/libopkg/pkg.h
+index a62c065..24ef8e1 100644
+--- a/libopkg/pkg.h
++++ b/libopkg/pkg.h
+@@ -211,6 +211,7 @@ void set_flags_from_control(pkg_t * pkg);
+ void pkg_print_status(pkg_t * pkg, FILE * file);
+ file_list_t *pkg_get_installed_files(pkg_t * pkg);
+ void pkg_free_installed_files(pkg_t * pkg);
++int pkg_has_installed_files_list(const pkg_t * pkg);
+ void pkg_remove_installed_files_list(pkg_t * pkg);
+ conffile_t *pkg_get_conffile(pkg_t * pkg, const char *file_name);
+ int pkg_run_script(pkg_t * pkg, const char *script, const char *args);
+diff --git a/libopkg/pkg_hash.c b/libopkg/pkg_hash.c
+index 1034412..9bf31d9 100644
+--- a/libopkg/pkg_hash.c
++++ b/libopkg/pkg_hash.c
+@@ -154,6 +154,18 @@ static int pkg_hash_add_from_file(const char *file_name, pkg_src_t * src,
+             continue;
+         }
+ 
++        /* An install that failed before a file was touched used to leave such an
++         * entry behind. The list of the files is there before the files are.
++         */
++        if (is_status_file && pkg->state_status == SS_HALF_INSTALLED
++                && !pkg_has_installed_files_list(pkg)) {
++            opkg_msg(DEBUG, "Nothing of package %s is installed, ignoring.\n",
++                     pkg->name);
++            pkg_deinit(pkg);
++            free(pkg);
++            continue;
++        }
++
+ #ifdef HAVE_SOLVER_INTERNAL
+         /* An earlier run was going to install it, but did not. */
+         if (is_status_file && pkg->state_status == SS_NOT_INSTALLED
+@@ -425,6 +437,12 @@ pkg_t *pkg_hash_fetch_best_installation_candidate(abstract_pkg_t * apkg,
+         for (j = 0; j < vec->len; j++) {
+             pkg_t *maybe = vec->pkgs[j];
+ 
++            /* A half installed package is to be replaced, by the very same
++             * version if need be, but it cannot be installed itself.
++             */
++            if (maybe->state_status == SS_HALF_INSTALLED)
++                continue;
++
+             /* If package is installed and held, add it to the matching list
+              * regardless of whether it satisfies our other checks. This
+              * ensures that a held package won't be removed due to edge cases
+@@ -786,7 +804,8 @@ static void pkg_hash_fetch_all_installed_and_tobe_installed_helper(const char *p
+         pkg_t *pkg = pkg_vec->pkgs[j];
+         int is_installed = pkg->state_status == SS_INSTALLED
+                 || pkg->state_status == SS_UNPACKED
+-                || pkg->state_want == SW_INSTALL;
++                || (pkg->state_want == SW_INSTALL
++                    && pkg->state_status != SS_HALF_INSTALLED);
+         if (is_installed)
+             pkg_vec_insert(all, pkg);
+     }
+diff --git a/libopkg/solvers/internal/opkg_action.c b/libopkg/solvers/internal/opkg_action.c
+index 1cb8cbb..bd88269 100644
+--- a/libopkg/solvers/internal/opkg_action.c
++++ b/libopkg/solvers/internal/opkg_action.c
+@@ -209,6 +209,7 @@ int opkg_solver_upgrade(int num_pkgs, char **pkg_names)
+     pkg_t *pkg;
+     int err = 0;
+     pkg_vec_t *pkgs_to_upgrade = NULL;
++    pkg_vec_t *waiting = pkg_vec_alloc();
+     int r;
+ 
+     if (num_pkgs) {
+@@ -236,14 +237,14 @@ int opkg_solver_upgrade(int num_pkgs, char **pkg_names)
+             if (opkg_config->combine) {
+                 pkg_vec_insert(pkgs_to_upgrade, pkg);
+             } else {
+-                r = opkg_upgrade_pkg(pkg);
++                r = opkg_upgrade_pkg(pkg, waiting);
+                 if (r != 0)
+                    err = -1;
+             }
+         }
+ 
+         if (opkg_config->combine) {
+-            r = opkg_upgrade_multiple_pkgs(pkgs_to_upgrade);
++            r = opkg_upgrade_multiple_pkgs(pkgs_to_upgrade, waiting);
+             if (r != 0)
+                 err = -1;
+ 
+@@ -252,16 +253,16 @@ int opkg_solver_upgrade(int num_pkgs, char **pkg_names)
+     } else {
+         pkg_vec_t *installed = pkg_vec_alloc();
+ 
+-        pkg_hash_fetch_all_installed(installed, INSTALLED);
++        pkg_hash_fetch_all_installed(installed, INSTALLED_HALF_INSTALLED);
+         for (j = 0; j < installed->len; j++)
+             installed->pkgs[j]->state_flag |= SF_MARKED;
+ 
+         if (opkg_config->combine) {
+-            err = opkg_upgrade_multiple_pkgs(installed);
++            err = opkg_upgrade_multiple_pkgs(installed, waiting);
+         } else {
+             for (j = 0; j < installed->len; j++) {
+                 pkg = installed->pkgs[j];
+-                r = opkg_upgrade_pkg(pkg);
++                r = opkg_upgrade_pkg(pkg, waiting);
+                 if (r != 0)
+                     err = -1;
+             }
+@@ -269,6 +270,20 @@ int opkg_solver_upgrade(int num_pkgs, char **pkg_names)
+         pkg_vec_free(installed);
+     }
+ 
++    /* If an installed package needed another version, it may have been upgraded
++     * by now. The half installed one may also have come along with it, or be
++     * gone.
++     */
++    for (j = 0; j < waiting->len; j++) {
++        pkg = waiting->pkgs[j];
++        if (pkg->state_status == SS_HALF_INSTALLED) {
++            r = opkg_upgrade_pkg(pkg, NULL);
++            if (r != 0)
++                err = -1;
++        }
++    }
++    pkg_vec_free(waiting);
++
+     return err;
+ }
+ 
+diff --git a/libopkg/solvers/internal/opkg_install_internal.c b/libopkg/solvers/internal/opkg_install_internal.c
+index a33fa51..9880b8b 100644
+--- a/libopkg/solvers/internal/opkg_install_internal.c
++++ b/libopkg/solvers/internal/opkg_install_internal.c
+@@ -27,6 +27,7 @@
+ #include "pkg.h"
+ 
+ #include <stdlib.h>
++#include <string.h>
+ 
+ #include "xfuncs.h"
+ 
+@@ -62,6 +63,17 @@ static int pkg_remove_installed_replacees_unwind(pkg_vec_t *replacees)
+     return err;
+ }
+ 
++/* A package stays half installed, as nothing can take its place. */
++void opkg_tell_half_installed(pkg_t *pkg)
++{
++    char *version = pkg_version_str_alloc(pkg);
++
++    opkg_msg(ERROR,
++             "Package %s (%s) is only half installed, and no version of it can "
++             "be installed.\n", pkg->name, version);
++    free(version);
++}
++
+ static int opkg_prepare_install_by_name(const char *pkg_name, pkg_t **pkg)
+ {
+     int cmp;
+@@ -101,7 +113,11 @@ static int opkg_prepare_install_by_name(const char *pkg_name, pkg_t **pkg)
+     free(version);
+ 
+     if (new == NULL) {
+-        opkg_msg(NOTICE, "Unknown package '%s'.\n", pkg_name);
++        if (old && old->state_status == SS_HALF_INSTALLED
++                && strcmp(pkg_name, old->name) == 0)
++            opkg_tell_half_installed(old);
++        else
++            opkg_msg(NOTICE, "Unknown package '%s'.\n", pkg_name);
+         return -1;
+     }
+ 
+diff --git a/libopkg/solvers/internal/opkg_install_internal.h b/libopkg/solvers/internal/opkg_install_internal.h
+index ed5191b..a99fed6 100644
+--- a/libopkg/solvers/internal/opkg_install_internal.h
++++ b/libopkg/solvers/internal/opkg_install_internal.h
+@@ -25,6 +25,7 @@
+ extern "C" {
+ #endif
+ 
++void opkg_tell_half_installed(pkg_t *pkg);
+ int opkg_install_by_name(const char *pkg_name);
+ int opkg_install_multiple_by_name(str_list_t *pkg_names);
+ int opkg_execute_install(pkg_t *pkg, pkg_vec_t *pkgs_to_install, pkg_vec_t *replacees, pkg_vec_t *orphans, int from_upgrade);
+diff --git a/libopkg/solvers/internal/opkg_solver_internal.c b/libopkg/solvers/internal/opkg_solver_internal.c
+index 1564375..21ea2e5 100644
+--- a/libopkg/solvers/internal/opkg_solver_internal.c
++++ b/libopkg/solvers/internal/opkg_solver_internal.c
+@@ -422,7 +422,7 @@ static int opkg_install_check_downgrade(pkg_t *pkg, pkg_t *old_pkg,
+                  */
+                 int is_upgrade = pkg_compare_versions_no_reinstall(pkg, old_pkg);
+                 if (is_upgrade) {
+-                    s = "Upgrading";
++                    s = is_upgrade > 0 ? "Upgrading" : "Downgrading";
+                     opkg_msg(NOTICE, "%s %s from %s to %s on %s.\n", s,
+                              pkg->name, old_version, new_version,
+                              old_pkg->dest->name);
+diff --git a/libopkg/solvers/internal/opkg_upgrade_internal.c b/libopkg/solvers/internal/opkg_upgrade_internal.c
+index 1a3edd9..233ba58 100644
+--- a/libopkg/solvers/internal/opkg_upgrade_internal.c
++++ b/libopkg/solvers/internal/opkg_upgrade_internal.c
+@@ -28,7 +28,7 @@
+ #include "opkg_message.h"
+ #include "xfuncs.h"
+ 
+-static int opkg_prepare_upgrade_pkg(pkg_t * old, pkg_t ** pkg)
++static int opkg_prepare_upgrade_pkg(pkg_t * old, pkg_t ** pkg, pkg_vec_t * waiting)
+ {
+     pkg_t *new;
+     int cmp;
+@@ -50,6 +50,15 @@ static int opkg_prepare_upgrade_pkg(pkg_t * old, pkg_t ** pkg)
+ 
+     new = pkg_hash_fetch_best_installation_candidate_by_name(old->name);
+     if (new == NULL) {
++        if (old->state_status == SS_HALF_INSTALLED) {
++            if (waiting) {
++                pkg_vec_insert(waiting, old);
++                return 0;
++            }
++            opkg_tell_half_installed(old);
++            return -1;
++        }
++
+         old_version = pkg_version_str_alloc(old);
+         opkg_msg(NOTICE,
+                  "Assuming locally installed package %s (%s) "
+@@ -95,13 +104,13 @@ static int opkg_prepare_upgrade_pkg(pkg_t * old, pkg_t ** pkg)
+     return 1;
+ }
+ 
+-int opkg_upgrade_pkg(pkg_t * old)
++int opkg_upgrade_pkg(pkg_t * old, pkg_vec_t * waiting)
+ {
+     pkg_t *new;
+     pkg_vec_t *pkgs_to_install, *replacees, *orphans;
+     int r;
+ 
+-    r = opkg_prepare_upgrade_pkg(old, &new);
++    r = opkg_prepare_upgrade_pkg(old, &new, waiting);
+     if (r <= 0)
+         return r;
+ 
+@@ -123,7 +132,7 @@ cleanup:
+     return r;
+ }
+ 
+-int opkg_upgrade_multiple_pkgs(pkg_vec_t * pkgs_to_upgrade)
++int opkg_upgrade_multiple_pkgs(pkg_vec_t * pkgs_to_upgrade, pkg_vec_t * waiting)
+ {
+     int r;
+     unsigned int i;
+@@ -137,7 +146,7 @@ int opkg_upgrade_multiple_pkgs(pkg_vec_t * pkgs_to_upgrade)
+     for (i = 0; i < pkgs_to_upgrade->len; i++) {
+         pkg = pkgs_to_upgrade->pkgs[i];
+ 
+-        r = opkg_prepare_upgrade_pkg(pkg, &new);
++        r = opkg_prepare_upgrade_pkg(pkg, &new, waiting);
+         if (r < 0)
+             errors++;
+         if (r <= 0)
+@@ -192,7 +201,8 @@ static void pkg_hash_check_installed_pkg_helper(const char *pkg_name,
+     for (j = 0; j < pkg_vec->len; j++) {
+         pkg_t *pkg = pkg_vec->pkgs[j];
+         int is_installed = pkg->state_status == SS_INSTALLED
+-                || pkg->state_status == SS_UNPACKED;
++                || pkg->state_status == SS_UNPACKED
++                || pkg->state_status == SS_HALF_INSTALLED;
+         if (is_installed)
+             list_add(&pkg->list, head);
+     }
+diff --git a/libopkg/solvers/internal/opkg_upgrade_internal.h b/libopkg/solvers/internal/opkg_upgrade_internal.h
+index 411f880..1586c92 100644
+--- a/libopkg/solvers/internal/opkg_upgrade_internal.h
++++ b/libopkg/solvers/internal/opkg_upgrade_internal.h
+@@ -25,8 +25,11 @@
+ extern "C" {
+ #endif
+ 
+-int opkg_upgrade_pkg(pkg_t * old);
+-int opkg_upgrade_multiple_pkgs(pkg_vec_t * pkgs_to_upgrade);
++/* A half installed package of which no version can be installed is added to
++ * waiting. If that is NULL it is an error.
++ */
++int opkg_upgrade_pkg(pkg_t * old, pkg_vec_t * waiting);
++int opkg_upgrade_multiple_pkgs(pkg_vec_t * pkgs_to_upgrade, pkg_vec_t * waiting);
+ void prepare_upgrade_list(struct list_head *head);
+ 
+ #ifdef __cplusplus
+diff --git a/libopkg/solvers/internal/pkg_depends_internal.c b/libopkg/solvers/internal/pkg_depends_internal.c
+index ebfd8e7..81f9faf 100644
+--- a/libopkg/solvers/internal/pkg_depends_internal.c
++++ b/libopkg/solvers/internal/pkg_depends_internal.c
+@@ -409,7 +409,7 @@ pkg_vec_t *pkg_hash_fetch_satisfiers(const compound_depend_t *dependency)
+             for (k = 0; k < versions->len; k++) {
+                 pkg_t *pkg = versions->pkgs[k];
+                 int held = is_installed(pkg) && (pkg->state_flag & SF_HOLD);
+-                int usable = pkg->arch_priority > 0;
++                int usable = pkg->state_status != SS_HALF_INSTALLED && pkg->arch_priority > 0;
+ 
+                 if (held || (usable && version_constraints_satisfied(possibility, pkg)))
+                     pkg_vec_insert(satisfiers, pkg);
+diff --git a/tests/Makefile b/tests/Makefile
+index c1fb765..3a261a2 100644
+--- a/tests/Makefile
++++ b/tests/Makefile
+@@ -103,6 +103,7 @@ REGRESSION_TESTS := core/01_install.py \
+ 		    misc/failed_upgrade.py \
+ 		    misc/filelist_does_not_fit.py \
+ 		    misc/filelist_does_not_grow.py \
++		    misc/half_installed.py \
+ 		    misc/half_installed_dependents.py \
+ 		    misc/installed_version_stays.py \
+ 		    misc/orphan_still_needed.py \
+diff --git a/tests/misc/half_installed.py b/tests/misc/half_installed.py
+new file mode 100755
+index 0000000..6557c14
+--- /dev/null
++++ b/tests/misc/half_installed.py
+@@ -0,0 +1,232 @@
++#! /usr/bin/env python3
++# SPDX-License-Identifier: GPL-2.0-only
++#
++# A package that is only half installed is not up to date, whatever its version
++# is. Everything that installs or upgrades packages installs it again.
++
++import os
++import shutil
++import opk, cfg, opkgcl
++
++opk.regress_init()
++
++lib_dir = "{}{}/lib/opkg".format(cfg.offline_root, os.environ["VARDIR"])
++status_path = lib_dir + "/status"
++refuse = "{}/refuse".format(cfg.offline_root)
++
++o = opk.OpkGroup()
++
++
++def publish(name, version, files, in_feed=True, **control):
++    """Build a package, in the feed in the place of all other versions of it."""
++    shutil.rmtree(name, ignore_errors=True)
++    for f in files:
++        os.makedirs(os.path.dirname("{}/{}".format(name, f)), exist_ok=True)
++        with open("{}/{}".format(name, f), "w") as out:
++            out.write(version)
++    pkg = opk.Opk(Package=name, Version=version, **control)
++    pkg.preinst = "#!/bin/sh\n[ ! -e {} ]\n".format(refuse)
++    pkg.write(data_files=[name])
++    withdraw(name)
++    if in_feed:
++        o.addOpk(pkg)
++    o.write_list()
++    opkgcl.update()
++
++
++def withdraw(name):
++    for pkg in [p for p in o.opk_list if p.control["Package"] == name]:
++        o.removeOpk(pkg)
++    o.write_list()
++    opkgcl.update()
++
++
++def break_off(name):
++    """Make an installed package a half installed one with a file missing."""
++    with open(status_path) as f:
++        entries = f.read().split("\n\n")
++    with open(status_path, "w") as f:
++        for entry in entries:
++            if entry.startswith("Package: {}\n".format(name)):
++                entry = entry.replace(" installed\n", " half-installed\n")
++            f.write(entry + "\n\n" if entry.strip() else "")
++    if not opkgcl.state(name).endswith(" half-installed"):
++        opk.fail("Package '{}' does not count as half installed.".format(name))
++    os.unlink("{}/{}/file".format(cfg.offline_root, name))
++
++
++def start_with(version="1.0"):
++    """Version 1.0 of package a is half installed, the feed has this one."""
++    opkgcl.remove("a")
++    publish("a", "1.0", ["file", "old"])
++    opkgcl.install("a")
++    break_off("a")
++    if version != "1.0":
++        publish("a", version, ["file"])
++
++
++def check_installed(name, version, what):
++    if opkgcl.state(name) != "{} install installed".format(version):
++        opk.fail("{}: the record of '{}' is {}.".format(what, name, opkgcl.state(name)))
++    with open("{}/{}/file".format(cfg.offline_root, name)) as f:
++        if f.read() != version:
++            opk.fail("{}: the files of '{}' are not those of {}.".format(what, name, version))
++    if os.path.exists("{}/a/old".format(cfg.offline_root)) != (opkgcl.state("a") or "").startswith("1.0 "):
++        opk.fail("{}: the files of version 1.0 are not those that belong there.".format(what))
++    if opkgcl.is_upgradable(name):
++        opk.fail("{}: package '{}' is still upgradable.".format(what, name))
++
++
++for version, action in [("1.0", "Reinstalling"), ("2.0", "Upgrading"), ("0.9", "Downgrading")]:
++    start_with(version)
++    if action + " a " not in opkgcl.opkgcl("install --noaction a")[1]:
++        opk.fail("opkg does not say '{}' if the new version is {}.".format(action, version))
++    for what, command in [("install", lambda: opkgcl.install("a")),
++                          ("upgrade", lambda: opkgcl.upgrade("a")),
++                          ("upgrade of everything", lambda: opkgcl.upgrade()),
++                          ("install of the file", lambda: opkgcl.install("./a_{}_all.opk".format(version)))]:
++        start_with(version)
++        if not opkgcl.is_upgradable("a", version):
++            opk.fail("Version {} is available, but package 'a' does not count as upgradable.".format(version))
++        if command() != 0:
++            opk.fail("{} to version {} ended with an error.".format(what, version))
++        check_installed("a", version, "{} to version {}".format(what, version))
++
++# Something that needs the package brings it along.
++publish("needs-a", "1.0", ["file"], Depends="a (>= 1.0)")
++start_with()
++if opkgcl.install("needs-a") != 0:
++    opk.fail("Package 'needs-a' failed to install.")
++check_installed("a", "1.0", "install of 'needs-a'")
++if opkgcl.is_autoinstalled("a"):
++    opk.fail("Package 'a' was installed by the user, but counts as automatically installed.")
++
++# The other way round it still counts as automatically installed.
++opkgcl.remove("needs-a")
++opkgcl.remove("a")
++opkgcl.install("needs-a")
++break_off("a")
++opkgcl.upgrade()
++check_installed("a", "1.0", "upgrade of everything")
++if not opkgcl.is_autoinstalled("a"):
++    opk.fail("Package 'a' came with 'needs-a', but does not count as automatically installed.")
++opkgcl.remove("needs-a")
++
++# If that fails, too, the package is still half installed.
++start_with()
++open(refuse, "w").close()
++for command in [opkgcl.install, opkgcl.upgrade]:
++    if command("a") == 0:
++        opk.fail("Package 'a' refuses to be installed, but opkg reports no error.")
++    if opkgcl.state("a") != "1.0 install half-installed":
++        opk.fail("Package 'a' is half installed, but the record is {}.".format(opkgcl.state("a")))
++os.unlink(refuse)
++opkgcl.install("a")
++check_installed("a", "1.0", "install after a failed one")
++
++# If it is on hold, an upgrade passes over it. What an install puts in its place
++# is on hold, too.
++for version in ["1.0", "2.0"]:
++    start_with(version)
++    opkgcl.flag_hold("a")
++    if opkgcl.upgrade() != 0 or not opkgcl.state("a").endswith(" half-installed"):
++        opk.fail("Package 'a' is on hold, but was upgraded.")
++    if opkgcl.install("a") != 0:
++        opk.fail("Package 'a' failed to install.")
++    check_installed("a", version, "install of a package on hold")
++    with open(status_path) as f:
++        entries = [entry for entry in f.read().split("\n\n") if entry.startswith("Package: a\n")]
++    if len(entries) != 1 or "\nStatus: install hold,user installed\n" not in entries[0]:
++        opk.fail("Package 'a' was on hold, but now there is:\n" + "\n".join(entries))
++    opkgcl.opkgcl("flag ok a")
++
++# No feed has it.
++start_with()
++withdraw("a")
++for command in ["install a", "upgrade a", "upgrade"]:
++    status, output = opkgcl.opkgcl(command)
++    if status == 0:
++        opk.fail("{}: no feed has package 'a', but opkg reports no error.".format(command))
++    if output.count("Package a (1.0) is only half installed") != 1:
++        opk.fail("{}: opkg does not say once that 'a' is half installed:\n{}".format(command, output))
++for name in ["a=3.0", "nobody-knows-it"]:
++    if "Unknown package '{}'".format(name) not in opkgcl.opkgcl("install " + name)[1]:
++        opk.fail("No feed has '{}', but opkg does not say so.".format(name))
++if opkgcl.is_upgradable("a"):
++    opk.fail("No feed has package 'a', but it counts as upgradable.")
++if opkgcl.state("a") != "1.0 install half-installed":
++    opk.fail("Package 'a' is half installed, but the record is {}.".format(opkgcl.state("a")))
++
++# An installed package needs the version that is half installed, but the feed has a
++# later one of both. That can be installed as soon as the other package makes way.
++def start_in_step(what, names, packages, **control):
++    """Package main is half installed and package sub needs this version of it. The
++    feed gets version 2.0 of the packages, for package sub with these fields.
++    """
++    opkgcl.remove("sub main a")
++    publish("main", "1.0", ["file"])
++    publish("sub", "1.0", ["file"], Depends="main (= 1.0)")
++    opkgcl.install(names)
++    break_off("main")
++    for name in packages:
++        publish(name, "2.0", ["file"], **(control if name == "sub" else {}))
++    if opkgcl.opkgcl("--noaction upgrade")[0] != 0 and "sub" in packages:
++        opk.fail("{}: the dry run ended with an error.".format(what))
++
++
++for command in ["upgrade", "upgrade main sub", "upgrade sub main", "--combine upgrade",
++                "--combine upgrade main sub"]:
++    for control in [dict(Depends="main (= 2.0)"), dict(Recommends="main (= 2.0)"), {}]:
++        what = "{} with {}".format(command, control)
++        start_in_step(what, "main sub", ["main", "sub"], **control)
++        if opkgcl.opkgcl("--force-postinstall " + command)[0] != 0:
++            opk.fail("{}: all is installed, but opkg reports an error.".format(what))
++        check_installed("main", "2.0", what)
++        check_installed("sub", "2.0", what)
++
++    # It came with the other package, and that does not need it any more.
++    what = "{} without a need for the package".format(command)
++    start_in_step(what, "sub", ["main", "sub"])
++    if opkgcl.opkgcl("--force-postinstall " + command)[0] != 0:
++        opk.fail("{}: opkg reports an error.".format(what))
++    check_installed("sub", "2.0", what)
++    if opkgcl.state("main") or os.path.exists("{}/main".format(cfg.offline_root)):
++        opk.fail("{}: package 'main' is still there.".format(what))
++
++    # The other package stays in the way.
++    what = "{} without a new version of the other package".format(command)
++    start_in_step(what, "main sub", ["main"])
++    status, output = opkgcl.opkgcl("--force-postinstall " + command)
++    if status == 0:
++        opk.fail("{}: package 'main' is half installed, but opkg reports no error.".format(what))
++    if output.count("Package main (1.0) is only half installed") != 1:
++        opk.fail("{}: opkg does not say once that 'main' is half installed.".format(what))
++    if opkgcl.state("main") != "1.0 install half-installed":
++        opk.fail("{}: the record of 'main' is {}.".format(what, opkgcl.state("main")))
++    check_installed("sub", "1.0", what)
++opkgcl.remove("sub main")
++
++# It does not stand in for the package it provides.
++publish("half", "1.0", ["file"], Provides="b")
++publish("b", "1.0", ["file"])
++publish("needs-b", "1.0", ["file"], Depends="b")
++opkgcl.install("half")
++break_off("half")
++withdraw("half")
++if opkgcl.install("needs-b") != 0:
++    opk.fail("Package 'needs-b' failed to install.")
++check_installed("b", "1.0", "install of 'needs-b'")
++for name in ["needs-b", "b", "half"]:
++    opkgcl.remove(name)
++
++# opkg used to record a package as half installed even if nothing of it came to
++# the disk. There is no list of files then.
++start_with()
++os.unlink(lib_dir + "/info/a.list")
++if opkgcl.is_upgradable("a"):
++    opk.fail("Nothing of package 'a' was installed, but it counts as upgradable.")
++if opkgcl.upgrade() != 0:
++    opk.fail("Nothing of package 'a' was installed, but the upgrade failed.")
++if opkgcl.install("needs-a") != 0:
++    opk.fail("Package 'needs-a' failed to install.")
++check_installed("a", "1.0", "install of 'needs-a'")
