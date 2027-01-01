@@ -105,6 +105,13 @@ define TVHEADEND_INSTALL_SWITCH
 endef
 TVHEADEND_POST_INSTALL_HOOKS += TVHEADEND_INSTALL_SWITCH
 
+# Lets the user switch to tvheadend from Neutrino's plugin menu
+define TVHEADEND_INSTALL_NEUTRINO_PLUGIN
+	$(INSTALL_DATA) -D $(PKG_PACKAGE_DIR)/neutrino-plugin/tvheadend-switch.cfg $(SHARE_PLUGINS)/tvheadend-switch.cfg
+	$(INSTALL_DATA) -D $(PKG_PACKAGE_DIR)/neutrino-plugin/tvheadend-switch.lua $(SHARE_PLUGINS)/tvheadend-switch.lua
+endef
+TVHEADEND_POST_INSTALL_HOOKS += TVHEADEND_INSTALL_NEUTRINO_PLUGIN
+
 define TVHEADEND_INSTALL_INIT_SYSV
 	$(INSTALL_DATA) -D $(PKG_FILES_DIR)/tvheadend.default $(TARGET_sysconfdir)/default/tvheadend
 	$(INSTALL_EXEC) -D $(PKG_FILES_DIR)/tvheadend.init $(TARGET_sysconfdir)/init.d/tvheadend
