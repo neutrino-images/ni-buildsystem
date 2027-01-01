@@ -1,0 +1,95 @@
+dashdec: wait at the live edge of SegmentTemplate@duration streams
+
+The numbers of such streams come from the clock, not from the manifest, and
+nothing kept the demuxer from asking for segments that are still being made:
+it read the ones between suggestedPresentationDelay and now at once, got a 404
+for the next one, skipped on to later ones, which are not there either, and
+gave up with EOF at the limit of open failures, a few seconds after the start
+(live streams of the ARD Mediathek).
+
+Wait until the segment is complete by the clock, then try it again for a while
+when the server is late.
+
+--- a/libavformat/dashdec.c
++++ b/libavformat/dashdec.c
+@@ -1839,11 +1839,42 @@
+     return AVERROR(ENOSYS);
+ }
+ 
++/* Microseconds until the current segment of a live SegmentTemplate@duration
++ * stream is complete on the server, going by the wall clock; negative once it
++ * should be there. INT64_MIN for all other streams. */
++static int64_t live_segment_wait(const DASHContext *c, const struct representation *v)
++{
++    int64_t end;
++
++    if (!c->is_live || v->n_fragments || v->n_timelines ||
++        v->fragment_duration <= 0 || v->fragment_timescale <= 0)
++        return INT64_MIN;
++
++    end = av_rescale(v->cur_seq_no - v->first_seq_no + 1,
++                     v->fragment_duration * AV_TIME_BASE, v->fragment_timescale);
++    return (int64_t)(c->availability_start_time + c->period_start) * AV_TIME_BASE + end - av_gettime();
++}
++
++/* Sleep in steps, as hls.c does before it reloads a playlist. */
++static int live_sleep(DASHContext *c, int64_t us)
++{
++    int64_t until = av_gettime_relative() + us;
++
++    while (av_gettime_relative() < until) {
++        if (ff_check_interrupt(c->interrupt_callback))
++            return AVERROR_EXIT;
++        av_usleep(FFMIN(100 * 1000, us));
++    }
++    return 0;
++}
++
+ static int read_data(void *opaque, uint8_t *buf, int buf_size)
+ {
+     int ret = 0;
+     struct representation *v = opaque;
+     DASHContext *c = v->parent->priv_data;
++    int max_failures = c->max_reload;
++    int64_t wait;
+ 
+ restart:
+     if (!v->input) {
+@@ -1859,17 +1890,35 @@
+         if (ret)
+             goto end;
+ 
++        /* at the live edge: the segment is still being made */
++        wait = live_segment_wait(c, v);
++        if (wait > 0 && (ret = live_sleep(c, wait)) < 0)
++            goto end;
++
+         ret = open_input(c, v, v->cur_seg);
+         if (ret < 0) {
+             if (ff_check_interrupt(c->interrupt_callback)) {
+                 ret = AVERROR_EXIT;
+                 goto end;
+             }
++            /* just finished by the clock, but servers are late at times: the
++             * same one again, for as long as two segments last. Older ones are
++             * skipped, and after a few in a row the stream is over. */
++            if (wait != INT64_MIN) {
++                int64_t duration = av_rescale(v->fragment_duration, AV_TIME_BASE, v->fragment_timescale);
++                wait = live_segment_wait(c, v);
++                if (wait > -2 * duration) {
++                    if ((ret = live_sleep(c, 500 * 1000)) < 0)
++                        goto end;
++                    goto restart;
++                }
++                max_failures = FFMIN(max_failures, 3);
++            }
+             av_log(v->parent, AV_LOG_WARNING, "Failed to open fragment of playlist\n");
+-            if (++v->n_open_failures > c->max_reload) {
++            if (++v->n_open_failures > max_failures) {
+                 av_log(v->parent, AV_LOG_ERROR,
+                        "Reached max consecutive fragment open failures (%d), giving up\n",
+-                       c->max_reload);
++                       max_failures);
+                 ret = AVERROR_EOF;
+                 goto end;
+             }
