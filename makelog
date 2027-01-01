@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# makelog - Redirect make's output into logfile
+# makelog - Redirect make's output into logfile, packed as .tgz
 #
 # For a make for one box, it compares TARGET_DIR of that box before and
 # after (added, removed and changed files) and puts that into the
@@ -19,7 +19,9 @@ params="$*"
 
 logdate=$(date +%Y%m%d%H%M)
 logdir=.log
-logfile=${logdir}/${logdate}_make_${params//[ \/]/_}.log
+logname=${logdate}_make_${params//[ \/]/_}
+logfile=${logname}.log
+logarchive=${logdir}/${logname}.tgz
 
 tmpdir=$(mktemp -d makelog.XXXXXX)
 logtmp=$tmpdir/log
@@ -90,12 +92,17 @@ if [ -n "$target" ]; then
 		sed -n '/^Changes in /,$p' $logtmp
 	else
 		grep '^Changes in ' $logtmp | tail -n 1
-		echo "(list in ${logfile})"
+		echo "(list in ${logarchive})"
 	fi
 fi
 
 test -d ${logdir} || mkdir ${logdir}
-echo -e "\nmake $*:\n" >> ${logfile}
-cat $logtmp >> ${logfile}
+# a make with the same targets in the same minute: into the same log
+if [ -f ${logarchive} ]; then
+	tar -C $tmpdir -xzf ${logarchive} ${logfile}
+fi
+echo -e "\nmake $*:\n" >> $tmpdir/${logfile}
+cat $logtmp >> $tmpdir/${logfile}
+tar -C $tmpdir -czf ${logarchive} ${logfile}
 
 exit $status
