@@ -55,6 +55,7 @@ define SYSVINIT_INSTALL_FILES
 	$(SYSVINIT_INSTALL_RCS)
 	$(SYSVINIT_MODIFY_RCS)
 	$(INSTALL_EXEC) -D $(PKG_FILES_DIR)/rcK $(TARGET_sysconfdir)/init.d/rcK
+	$(INSTALL_EXEC) -D $(PKG_FILES_DIR)/start-app $(TARGET_sysconfdir)/init.d/start-app
 	$(INSTALL_EXEC) -D $(PKG_FILES_DIR)/service $(TARGET_sbindir)/service
 	$(INSTALL_EXEC) -D support/scripts/update-rc.d $(TARGET_sbindir)/update-rc.d
 endef

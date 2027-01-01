@@ -18,7 +18,7 @@ usage() {
 get_services() {
 	for i in /etc/init.d/[^SK]* /var/etc/init.d/[^SK]*; do
 		echo "${i##*/}"
-	done | sort -u | grep -v '^\(functions\|globals\|rc\|rcK\|rcS\|\[\^SK\]\*\)$'
+	done | sort -u | grep -v '^\(functions\|globals\|rc\|rcK\|rcS\|start-app\|\[\^SK\]\*\)$'
 }
 
 test -z "$ACTION" && usage;

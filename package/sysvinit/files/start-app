@@ -1,0 +1,71 @@
+#!/bin/sh
+#
+# Started from /etc/inittab. Runs what the box is meant to be: Neutrino,
+# tvheadend or something else.
+#
+# /var/etc/.start-app holds the name, e.g. "tvheadend". Without that file
+# it is Neutrino. "start-app <name>" runs <name> first, whatever is set. For
+# a <name> these are looked for, in this order:
+#
+#   <name>.sh      in /usr/bin and /var/bin, a script that stays in the
+#                  foreground, as neutrino.sh does
+#   <name>         in /etc/init.d and /var/etc/init.d, an init script,
+#                  called with "start"
+#
+# Neutrino is started, too, if there is no such script or if it fails.
+#
+# To switch without a reboot, write the setting, create /tmp/.start-app and
+# end the running <name>.sh: the setting is read again then.
+
+. /etc/init.d/globals
+
+SETTING=/var/etc/.start-app
+AGAIN=/tmp/.start-app
+DEFAULT=neutrino
+
+run() {
+	local dir
+
+	for dir in /usr/bin /var/bin; do
+		if [ -x "$dir/$1.sh" ]; then
+			LOGINFO "running $dir/$1.sh"
+			"$dir/$1.sh"
+			return
+		fi
+	done
+
+	for dir in /etc/init.d /var/etc/init.d; do
+		if [ -x "$dir/$1" ]; then
+			LOGINFO "running $dir/$1 start"
+			"$dir/$1" start
+			return
+		fi
+	done
+
+	LOGERROR "no script found for \"$1\""
+	return 1
+}
+
+APP="$1"
+
+while true; do
+	rm -f "$AGAIN"
+
+	if [ -z "$APP" ]; then
+		[ -r "$SETTING" ] && read -r APP < "$SETTING"
+		APP="${APP:-$DEFAULT}"
+	fi
+
+	run "$APP"; RET=$?
+
+	if [ ! -e "$AGAIN" ]; then
+		[ $RET -eq 0 ] && break
+		[ "$APP" = "$DEFAULT" ] && break
+
+		LOGERROR "\"$APP\" failed with exit code $RET, falling back to $DEFAULT"
+		run "$DEFAULT"
+		[ -e "$AGAIN" ] || break
+	fi
+
+	APP=""
+done
