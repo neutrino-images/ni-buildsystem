@@ -28,9 +28,9 @@ crosstools.renew:
 	$(MAKE) crosstools
 
 # A toolchain is defined by TARGET_ARCH, TARGET_OS and KERNEL_VERSION (see
-# CROSS_DIR); list which BOXSERIES share one.
+# TOOLCHAIN_NAME); list which BOXSERIES share one.
 crosstool.show:
-	@echo "$(notdir $(CROSS_DIR)) $(BOXSERIES)"
+	@echo "$(TOOLCHAIN_NAME) $(BOXSERIES)"
 
 crosstools.list:
 	@( $(foreach boxseries,$(CROSSTOOLS_BOXSERIES),\
@@ -56,7 +56,7 @@ crosstools.upgradeconfig:
 #
 ################################################################################
 
-CROSSTOOL_BACKUP = $(DL_DIR)/crosstool-ng-$(CROSSTOOL_NG_VERSION)-$(TARGET_ARCH)-$(TARGET_OS)-$(KERNEL_VERSION)-backup.tar.gz
+CROSSTOOL_BACKUP = $(DL_DIR)/crosstool-ng-$(CROSSTOOL_NG_VERSION)-$(TOOLCHAIN_NAME)-backup.tar.gz
 
 $(CROSSTOOL_BACKUP):
 	@$(call draw_line);

@@ -6,7 +6,7 @@
 
 # CCACHE is set in make/environment-host.mk
 
-CCACHE_DIR = $(HOME)/.ccache-$(call LOWERCASE,$(TARGET_VENDOR))-$(TARGET_ARCH)-$(TARGET_OS)-$(KERNEL_VERSION)
+CCACHE_DIR = $(HOME)/.ccache-$(call LOWERCASE,$(TARGET_VENDOR))-$(TOOLCHAIN_NAME)
 export CCACHE_DIR
 
 # room for qt5webengine (chromium) besides the image; ccache's own default

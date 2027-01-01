@@ -94,7 +94,7 @@ DL_DIR        = $(BASE_DIR)/download
 # SOURCE_DIR, whose branches 'make clean' sets for BOXMODEL
 # (checkout-branches): after another BOXMODEL is set, 'make clean' first.
 BUILD_BASE    = $(BASE_DIR)/.build
-BUILD_DIR     = $(BUILD_BASE)/$(notdir $(CROSS_DIR))/$(BOXMODEL)
+BUILD_DIR     = $(BUILD_BASE)/$(TOOLCHAIN_NAME)/$(BOXMODEL)
 DEPS_BASE     = $(BASE_DIR)/.deps
 DEPS_DIR      = $(DEPS_BASE)/$(BOXMODEL)
 
@@ -118,8 +118,11 @@ PACKAGES_DIR  = $(STAGING_DIR)/pkg-image
 # (package/pkg-cache.mk), the checksums of the .ipk (package/pkg-ipk.mk);
 # it stays with 'make clean' ('make pkg-cache-clean', 'make distclean')
 CACHE_DIR     = $(BASE_DIR)/.pkg-cache
+# a toolchain is defined by TARGET_ARCH, TARGET_OS and KERNEL_VERSION; the
+# boxes of one share it, its ccache and their build directory
+TOOLCHAIN_NAME = $(TARGET_ARCH)-$(TARGET_OS)-$(KERNEL_VERSION)
 CROSS_BASE    = $(BASE_DIR)/cross
-CROSS_DIR    ?= $(CROSS_BASE)/$(TARGET_ARCH)-$(TARGET_OS)-$(KERNEL_VERSION)
+CROSS_DIR    ?= $(CROSS_BASE)/$(TOOLCHAIN_NAME)
 PACKAGE_DIR   = $(BASE_DIR)/package
 SUPPORT_DIR   = $(BASE_DIR)/support
 

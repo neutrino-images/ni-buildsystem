@@ -140,7 +140,7 @@ endif
 
 bootstrap: $(BOOTSTRAP)
 	@rm -f $(BUILD_BASE)/.bootstrap-*
-	@touch $(BUILD_BASE)/.bootstrap-$(BOXTYPE)-$(BOXMODEL)
+	@touch $(BUILD_BASE)/.bootstrap-$(TOOLCHAIN_NAME).$(BOXMODEL)
 	@$(call draw_line);
 	@$(call SUCCESS,"Bootstrapped for $(TARGET_BOX) with $(NEUTRINO_FLAVOUR)")
 	@$(call draw_line);
