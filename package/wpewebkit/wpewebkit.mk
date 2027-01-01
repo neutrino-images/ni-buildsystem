@@ -100,8 +100,15 @@ WPEWEBKIT_NINJA_JOBS ?= $(shell \
 # ccache keeps what is compiled with a precompiled header (most of WebKit)
 # only when told so. WebKit's cmake files leave ccache alone here, as the
 # compiler is a link to it already.
+#
+# gcc tells by its whole content, comments included, whether a header with
+# #pragma once is in the precompiled one already. ccache leaves the comments
+# out by default and handed out a precompiled header made with another
+# Bytecodes.h (see 0003-jsc-generator-fixed-year.patch): "redefinition of
+# bytecodeCheckpointCountTable". CCACHE_COMMENTS has it look at them too.
 WPEWEBKIT_BUILD_ENV = \
-	CCACHE_SLOPPINESS=pch_defines,time_macros
+	CCACHE_SLOPPINESS=pch_defines,time_macros \
+	CCACHE_COMMENTS=1
 
 define WPEWEBKIT_BUILD_CMDS
 	@echo "wpewebkit: building with $(WPEWEBKIT_NINJA_JOBS) ninja jobs"
