@@ -294,9 +294,11 @@ rootfs-opkg-status: $(ROOTFS_DIR)
 
 # -----------------------------------------------------------------------------
 
-# the feed of the .ipk add-ons for the ABI level of this image, in an image
-# with opkg; written here and not with opkg, which is not built again when
-# the toolchain changes
+# the feeds of the .ipk for the ABI level of this image: the packages of the
+# image (ni-image.conf), so a box gets what the nightlies have, also one
+# with an image built by oneself, and the add-ons (ni-addons.conf); written
+# here and not with opkg, which is not built again when the toolchain
+# changes
 rootfs-opkg-feed: $(ROOTFS_DIR)
 ifneq ($(BS_PACKAGE_OPKG_FEED_URL),)
 	if [ -d $(ROOTFS_DIR)$(sysconfdir)/opkg ]; then \
@@ -307,6 +309,11 @@ ifneq ($(BS_PACKAGE_OPKG_FEED_URL),)
 			$(if $(NI_OPKG_GROUP),echo "src/gz ni-addons-$(NI_OPKG_GROUP) $(BS_PACKAGE_OPKG_FEED_URL)/$(notdir $(ADDONS_DIR))/$(IPK_ABI)/$(NI_OPKG_GROUP)";) \
 			$(if $(NI_OPKG_GROUP_BOXTYPE),echo "src/gz ni-addons-$(NI_OPKG_GROUP_BOXTYPE) $(BS_PACKAGE_OPKG_FEED_URL)/$(notdir $(ADDONS_DIR))/$(IPK_ABI)/$(NI_OPKG_GROUP_BOXTYPE)";) \
 		} > $(ROOTFS_DIR)$(sysconfdir)/opkg/ni-addons.conf; \
+		{ \
+			echo "src/gz ni-image $(BS_PACKAGE_OPKG_FEED_URL)/$(notdir $(PACKAGES_DIR))/$(IPK_ABI)/$(BOXMODEL)"; \
+			$(if $(NI_OPKG_GROUP),echo "src/gz ni-image-$(NI_OPKG_GROUP) $(BS_PACKAGE_OPKG_FEED_URL)/$(notdir $(PACKAGES_DIR))/$(IPK_ABI)/$(NI_OPKG_GROUP)";) \
+			$(if $(NI_OPKG_GROUP_BOXTYPE),echo "src/gz ni-image-$(NI_OPKG_GROUP_BOXTYPE) $(BS_PACKAGE_OPKG_FEED_URL)/$(notdir $(PACKAGES_DIR))/$(IPK_ABI)/$(NI_OPKG_GROUP_BOXTYPE)";) \
+		} > $(ROOTFS_DIR)$(sysconfdir)/opkg/ni-image.conf; \
 	fi
 endif
 

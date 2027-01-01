@@ -109,8 +109,8 @@ NI_OPKG_GROUP_BOXTYPE = $(if $(filter $(BOXTYPE),$(NI_OPKG_GROUP_BOXTYPES)),$(BO
 
 # opkg: the feeds of the .ipk, laid out as in STAGING_DIR: pkg-addons for
 # the add-ons, pkg-image for the packages of the image; the image looks in
-# <url>/pkg-addons/<abi>/<box model>, and in <url>/pkg-addons/<abi>/<group>
-# where the box is in one, <abi> from the toolchain, e.g.
+# <box model> below <url>/pkg-addons/<abi> and <url>/pkg-image/<abi>, and
+# in <group> and <BOXTYPE> there where the box is in one, <abi> from the toolchain, e.g.
 # gcc16.2.0-glibc2.44 ('make ipk-feed' in package/pkg-ipk.mk,
 # rootfs-opkg-feed in make/target-rootfs.mk); empty for no feed
 BS_PACKAGE_OPKG_FEED_URL ?= http://neutrino-images.de/neutrino-images/pkg-feed
