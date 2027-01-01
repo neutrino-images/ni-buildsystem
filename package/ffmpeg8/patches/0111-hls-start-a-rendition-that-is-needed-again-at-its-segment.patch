@@ -1,0 +1,31 @@
+hls: start a rendition that is needed again at its new segment
+
+A playlist stops being read at a segment boundary once none of its
+streams is wanted any more. With http_multiple the next segment has been
+requested by then, and a persistent connection may be kept as well. When
+the playlist is needed again (an audio rendition selected again), it
+went on with the segment requested long before as if it were the one at
+the current position: its packets were dropped as too old, and the
+sound started a segment late.
+
+Close both before the playlist goes on, as a seek does.
+
+Taken from tuxbox-neutrino/meta-tuxbox, patch 0007 for FFmpeg 4.4.8
+(Upstream-Status: Pending).
+
+--- a/libavformat/hls.c
++++ b/libavformat/hls.c
+@@ -2516,6 +2516,13 @@ static int recheck_discard_flags(AVFormatContext *s, int first)
+             changed = 1;
+             pls->cur_seq_no = select_cur_seq_no(c, pls);
+             pls->pb.pub.eof_reached = 0;
++            /* The playlist goes on at another segment: a connection kept
++             * from where it stopped, or the segment after that one, already
++             * requested, must not be read as if it carried this one. */
++            ff_format_io_close(pls->parent, &pls->input);
++            pls->input_read_done = 0;
++            ff_format_io_close(pls->parent, &pls->input_next);
++            pls->input_next_requested = 0;
+             if (c->cur_timestamp != AV_NOPTS_VALUE) {
+                 /* catch up */
+                 pls->seek_timestamp = c->cur_timestamp;
