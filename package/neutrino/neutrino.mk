@@ -268,8 +268,13 @@ NEUTRINO_POST_INSTALL_HOOKS += NEUTRINO_INSTALL_STARTSCRIPT
 
 define NEUTRINO_UNINSTALL_STARTSCRIPT
 	rm -f $(TARGET_bindir)/neutrino.sh
+	rm -f $(TARGET_sysconfdir)/init.d/neutrino
 endef
 NEUTRINO_PRE_UNINSTALL_HOOKS += NEUTRINO_UNINSTALL_STARTSCRIPT
+
+define NEUTRINO_INSTALL_INIT_SYSV
+	$(INSTALL_EXEC) -D $(PKG_FILES_DIR)/neutrino.init $(TARGET_sysconfdir)/init.d/neutrino
+endef
 
 # needed to build neutrino-bin target only
 NEUTRINO_PKG_FLAGS ?=

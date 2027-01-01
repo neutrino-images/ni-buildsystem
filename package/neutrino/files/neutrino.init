@@ -1,0 +1,80 @@
+#!/bin/sh
+#
+# Start or stop Neutrino. At boot it is not called; /etc/inittab runs
+# start-app, which runs neutrino.sh.
+
+. /etc/init.d/globals
+
+DAEMON=/usr/bin/neutrino
+
+# print the process ids of Neutrino. This script has the same name, so
+# look at the program behind it, and never use "killall neutrino" here.
+pids() {
+	local pid
+
+	for pid in $(pidof neutrino); do
+		case "$(readlink /proc/$pid/exe)" in
+			# "(deleted)" is appended if the file has been replaced
+			$DAEMON|"$DAEMON (deleted)")
+				echo $pid
+			;;
+		esac
+	done
+}
+
+running() {
+	[ -n "$(pids)" ]
+}
+
+start() {
+	if running; then
+		echo "Neutrino is already running"
+		return 0
+	fi
+	echo "starting Neutrino ..."
+	/etc/init.d/start-app neutrino >/dev/null 2>&1 </dev/null &
+}
+
+stop() {
+	local i=0
+
+	# first the script, so that it does not start Neutrino again
+	killall neutrino.sh 2>/dev/null
+	running || return 0
+	echo "stopping Neutrino ..."
+	kill -TERM $(pids) 2>/dev/null
+	while running && [ $i -lt 20 ]; do
+		sleep 1
+		i=$((i + 1))
+	done
+	if running; then
+		LOGWARN "Neutrino did not stop in time, killing it"
+		kill -KILL $(pids) 2>/dev/null
+		sleep 1
+	fi
+}
+
+case "$1" in
+	start)
+		start
+	;;
+	stop)
+		stop
+	;;
+	restart)
+		stop
+		start
+	;;
+	status)
+		if running; then
+			echo "Neutrino is running"
+		else
+			echo "Neutrino is not running"
+			exit 3
+		fi
+	;;
+	*)
+		echo "[${BASENAME}] Usage: $0 {start|stop|restart|status}" >&2
+		exit 1
+	;;
+esac
