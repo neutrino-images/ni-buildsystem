@@ -1,0 +1,83 @@
+#!/bin/sh
+#
+# tvheadend-switch - hand the receiver over from Neutrino to tvheadend and back
+#
+# Sets what /etc/init.d/start-app runs and lets it read the setting again.
+# The setting is kept, so the box comes up with tvheadend after a reboot.
+#
+# usage: tvheadend-switch {request|release|status}
+#   request   switch to tvheadend; Neutrino is asked to quit
+#   release   switch back to Neutrino (e.g. from a telnet or ssh session)
+#   status    print what is set
+#
+# for tvheadend.sh:
+#   selected  exit status 0 if tvheadend is set
+#   reset     set Neutrino without switching
+
+. /etc/init.d/globals
+
+SETTING=/var/etc/.start-app
+AGAIN=/tmp/.start-app
+
+selected() {
+	local app=""
+
+	[ -r "$SETTING" ] && read -r app < "$SETTING"
+	[ "$app" = "tvheadend" ]
+}
+
+do_request() {
+	if [ ! -x /usr/bin/tvheadend.sh ]; then
+		echo "tvheadend is not installed" >&2
+		return 1
+	fi
+	if ! grep -q "^[^#].*/start-app" /etc/inittab; then
+		echo "/etc/inittab does not run start-app" >&2
+		return 1
+	fi
+	LOGINFO "tvheadend requested"
+	echo "tvheadend" > "$SETTING" || return 1
+	# Wait a moment so a plugin that called us can return first. Without
+	# neutrino.sh nothing restarts Neutrino if it crashes while quitting.
+	(
+		sleep 2
+		: > "$AGAIN"
+		killall neutrino.sh
+		killall neutrino
+	) >/dev/null 2>&1 </dev/null &
+	return 0
+}
+
+do_release() {
+	selected || return 0
+	LOGINFO "back to Neutrino requested"
+	: > "$AGAIN"
+	# tvheadend.sh notices this within a few seconds and quits
+	rm -f "$SETTING"
+}
+
+case "$1" in
+	request)
+		do_request
+	;;
+	release)
+		do_release
+	;;
+	selected)
+		selected
+	;;
+	reset)
+		rm -f "$SETTING"
+	;;
+	status)
+		if selected; then
+			echo "tvheadend"
+		else
+			echo "Neutrino"
+		fi
+	;;
+	*)
+		echo "[${BASENAME}] Usage: $0 {request|release|status}" >&2
+		exit 1
+	;;
+esac

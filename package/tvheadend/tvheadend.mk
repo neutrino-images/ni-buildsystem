@@ -97,6 +97,14 @@ define TVHEADEND_TARGET_CLEANUP
 endef
 TVHEADEND_TARGET_FINALIZE_HOOKS += TVHEADEND_TARGET_CLEANUP
 
+# Hands the receiver over from Neutrino to tvheadend and back, see
+# /etc/init.d/start-app
+define TVHEADEND_INSTALL_SWITCH
+	$(INSTALL_EXEC) -D $(PKG_FILES_DIR)/tvheadend.sh $(TARGET_bindir)/tvheadend.sh
+	$(INSTALL_EXEC) -D $(PKG_FILES_DIR)/tvheadend-switch $(TARGET_bindir)/tvheadend-switch
+endef
+TVHEADEND_POST_INSTALL_HOOKS += TVHEADEND_INSTALL_SWITCH
+
 define TVHEADEND_INSTALL_INIT_SYSV
 	$(INSTALL_DATA) -D $(PKG_FILES_DIR)/tvheadend.default $(TARGET_sysconfdir)/default/tvheadend
 	$(INSTALL_EXEC) -D $(PKG_FILES_DIR)/tvheadend.init $(TARGET_sysconfdir)/init.d/tvheadend
